@@ -16,7 +16,7 @@ enum class Outcome : int32_t { Ok = 0, Crash, Hang, Error, SetupFailed };
 const char *outcome_name(Outcome o);
 
 inline constexpr char kTraceMagic[8] = {'P', 'C', 'T', 'T', 'R', 'A', 'C', 'E'};
-inline constexpr uint32_t kTraceVersion = 4;
+inline constexpr uint32_t kTraceVersion = 5;
 inline constexpr size_t kCommandLen = 1024;
 
 struct TraceHeader {
@@ -48,6 +48,9 @@ struct TraceHeader {
     uint64_t instr_period;   // user instructions per step (0 = off)
     // ---- v4: failure bucket ----
     char failure_sig[256];   // signature of the failure (empty if the run passed)
+    // ---- v5: replay settings ----
+    uint32_t instr_per_thread;  // 1: per-thread instruction counters, 0: one per CPU
+    uint32_t starve_ms_unused;  // reserved
 };
 
 // Header size of each supported version (older versions are a prefix).

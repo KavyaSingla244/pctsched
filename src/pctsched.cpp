@@ -77,6 +77,13 @@ struct Options {
     double k_quantile = 1.0;     // k = this quantile of recent runs' step counts (1 = largest)
     double quiesce_ms = 50;      // early hang detection; 0 = off
     std::string json_path;
+    bool instr_per_cpu = false;  // --instr-scope cpu: the Phase 3/4 CPU-wide counter
+    unsigned reproduce = 0;      // rerun each sampled seed this many times
+    unsigned reproduce_max = 10; // how many failing (and passing) seeds to sample
+    std::string replay_path;     // rerun the run recorded in this trace
+    std::string core_dir;        // capture mode: write a core file per failure here
+    std::vector<std::string> replay_argv_store;
+    std::vector<char *> replay_argv;
     bool stop_on_failure = false;
     bool allow_core = false;
     char **cmd = nullptr;
@@ -123,6 +130,8 @@ void usage(const char *prog) {
             "                     (default 1 = the largest; see eval/results/phase4.md)\n"
             "  --instr-period P   take a step every P user instructions retired by the\n"
             "                     running thread (hardware counter; default 1000, 0 = off)\n"
+            "  --instr-scope S    thread (default): each thread counts its own user\n"
+            "                     instructions; cpu: one counter for the target CPU\n"
             "  --preempt-us N     mean preemption-timer interval (default: 0 with\n"
             "                     instruction steps, else 20; 0 = off)\n"
             "  --starve-ms N      starvation guard threshold (default 20; 0 = off)\n"
@@ -142,6 +151,16 @@ void usage(const char *prog) {
             "  --ringbuf-mb N     ring buffer size, power of two (default %d)\n"
             "  --verbose          print details for every run\n"
             "  --json PATH        write a machine-readable summary (failure buckets)\n"
+            "replay:\n"
+            "  --replay TRACE     rerun the run a trace recorded (its command, seed,\n"
+            "                     change points and settings); with --runs N, N times\n"
+            "  --reproduce N      after the session, rerun up to --reproduce-max failing\n"
+            "                     and passing seeds N times each and report how often\n"
+            "                     the same outcome comes back\n"
+            "  --reproduce-max M  seeds sampled per kind for --reproduce (default 10)\n"
+            "  --core-dir DIR     trace the target with ptrace: a crash stops it and a\n"
+            "                     core file is written here (hangs too); open it with\n"
+            "                     gdb <program> <core>. Perturbs timing slightly.\n"
             "  --obj PATH         BPF object (default: build dir pct.bpf.o)\n",
             prog, PCT_RINGBUF_DEFAULT_MB);
 }
@@ -194,6 +213,19 @@ bool parse_args(int argc, char **argv, Options &o) {
             o.quiesce_ms = atof(v);
         } else if (a == "--json" && (v = next())) {
             o.json_path = v;
+        } else if (a == "--instr-scope" && (v = next())) {
+            std::string_view sv = v;
+            if (sv == "cpu") o.instr_per_cpu = true;
+            else if (sv == "thread") o.instr_per_cpu = false;
+            else return false;
+        } else if (a == "--reproduce" && (v = next())) {
+            o.reproduce = num(v);
+        } else if (a == "--reproduce-max" && (v = next())) {
+            o.reproduce_max = num(v);
+        } else if (a == "--replay" && (v = next())) {
+            o.replay_path = v;
+        } else if (a == "--core-dir" && (v = next())) {
+            o.core_dir = v;
         } else if (a == "--instr-period" && (v = next())) {
             o.instr_period = num(v);
         } else if (a == "--starve-ms" && (v = next())) {
@@ -212,7 +244,7 @@ bool parse_args(int argc, char **argv, Options &o) {
             return false;
         }
     }
-    return false;
+    return !o.replay_path.empty();  // --replay takes the command from the trace
 }
 
 std::string join_command(char **argv) {
@@ -326,26 +358,48 @@ struct Failure {
     std::string detail;     // human-readable, printed once per bucket
 };
 
-Failure analyze_crash(int sig, const pct_crash &c, Symbolizer &sym, const std::string &exe_base) {
+// What a crash looked like, from either source: the BPF signal hook
+// (exploration) or the ptrace tracer (capture mode).
+struct CrashInfo {
+    bool valid = false;
+    int sig = 0;
+    int ltid = -1;
+    pid_t tid = 0;
+    uint64_t fault_addr = 0;
+    std::vector<Frame> frames;
+};
+
+CrashInfo crash_from_bpf(const pct_crash &c, Symbolizer &sym) {
+    CrashInfo ci;
+    if (!c.valid) return ci;
+    ci.valid = true;
+    ci.sig = c.sig;
+    ci.ltid = c.ltid;
+    ci.tid = c.tid;
+    ci.fault_addr = c.fault_addr;
+    for (u32 i = 0; i < c.nr_frames && i < PCT_CRASH_FRAMES; i++) {
+        const pct_frame &pf = c.frames[i];
+        if (pf.status == 1) {
+            ci.frames.push_back(sym.from_build_id(pf.build_id, pf.offset_or_ip, i > 0));
+        } else if (pf.status == 2) {  // no build-id available: raw address
+            Frame fr;
+            fr.file = "?";
+            fr.function = "?";
+            fr.vaddr = pf.offset_or_ip;
+            ci.frames.push_back(fr);
+        }
+    }
+    return ci;
+}
+
+Failure analyze_crash(int sig, const CrashInfo &c, const std::string &exe_base) {
     Failure f;
     f.signature = "crash " + sig_name(sig);
     if (!c.valid) {
         f.detail = "  (no stack: the fatal signal was not observed by the scheduler)\n";
         return f;
     }
-    std::vector<Frame> frames;
-    for (u32 i = 0; i < c.nr_frames && i < PCT_CRASH_FRAMES; i++) {
-        const pct_frame &pf = c.frames[i];
-        if (pf.status == 1) {
-            frames.push_back(sym.from_build_id(pf.build_id, pf.offset_or_ip, i > 0));
-        } else if (pf.status == 2) {  // no build-id available: raw address
-            Frame fr;
-            fr.file = "?";
-            fr.function = "?";
-            fr.vaddr = pf.offset_or_ip;
-            frames.push_back(fr);
-        }
-    }
+    const std::vector<Frame> &frames = c.frames;
     // Signature: the innermost frames in the program itself (skipping libc's
     // abort/raise machinery), else the innermost named frames anywhere.
     std::vector<std::string> fns;
@@ -357,7 +411,8 @@ Failure analyze_crash(int sig, const pct_crash &c, Symbolizer &sym, const std::s
     for (size_t i = 0; i < fns.size(); i++) f.signature += (i ? " < " : " in ") + fns[i];
 
     char b[160];
-    snprintf(b, sizeof(b), "  %s in thread %d (tid %d)", sig_name(c.sig).c_str(), c.ltid, c.tid);
+    snprintf(b, sizeof(b), "  %s in thread %d (tid %d)", sig_name(c.sig).c_str(), c.ltid,
+             static_cast<int>(c.tid));
     f.detail = b;
     if (c.sig == SIGSEGV || c.sig == SIGBUS) {
         snprintf(b, sizeof(b), ", fault address 0x%llx", (unsigned long long)c.fault_addr);
@@ -418,8 +473,10 @@ struct Session {
     LaunchOptions lo;
     Symbolizer &sym;
     std::string exe;
+    std::string exe_base;
     uint64_t prev_threads = 0;
     bool ejected = false;
+    unsigned core_seq = 0;
 };
 
 struct RunRecord {
@@ -427,9 +484,20 @@ struct RunRecord {
     pct_stats stats{};
     std::vector<pct_event> events;
     int64_t start_ns = 0;
-    pct_crash crash{};
+    CrashInfo crash;
     std::optional<HangReport> hang;
+    std::string core_path;  // capture mode
+    Failure failure;        // signature empty when the run passed
 };
+
+// gcore a (stopped or stuck) process into DIR/core-NNNN; returns the path.
+std::string write_core(const std::string &dir, unsigned seq, pid_t pid) {
+    char prefix[64];
+    snprintf(prefix, sizeof(prefix), "/core-%04u", seq);
+    std::string cmd = "gcore -o '" + dir + prefix + "' " + std::to_string(pid) + " >/dev/null 2>&1";
+    if (system(cmd.c_str()) != 0) return "";
+    return dir + prefix + "." + std::to_string(pid);
+}
 
 // One run: install inputs, launch, collect stats and events.
 bool do_run(Session &s, const pct_run_ctl &ctl, RunRecord &rec) {
@@ -438,9 +506,23 @@ bool do_run(Session &s, const pct_run_ctl &ctl, RunRecord &rec) {
         return false;
     }
     rec.start_ns = unix_now_ns();
-    rec.result = run_target(
-        s.lo, [&] { s.sched.drain(); },
-        [&](pid_t pid) { rec.hang = inspect_hang(pid, s.sym, s.exe); });
+    LaunchHooks hooks;
+    hooks.on_tick = [&] { s.sched.drain(); };
+    hooks.on_spawn = [&](pid_t pid) { return s.sched.begin_target(pid); };
+    hooks.on_hang = [&](pid_t pid) {
+        rec.hang = inspect_hang(pid, s.sym, s.exe);
+        if (!s.o.core_dir.empty()) rec.core_path = write_core(s.o.core_dir, ++s.core_seq, pid);
+    };
+    hooks.on_capture = [&](pid_t pid, const CrashPoint &cp) {
+        rec.crash.valid = true;
+        rec.crash.sig = cp.sig;
+        rec.crash.tid = cp.tid;
+        rec.crash.fault_addr = cp.fault_addr;
+        rec.crash.frames = stack_from_regs(pid, cp.ip, cp.sp, cp.bp, s.sym);
+        if (!s.o.core_dir.empty()) rec.core_path = write_core(s.o.core_dir, ++s.core_seq, pid);
+    };
+    rec.result = run_target(s.lo, hooks);
+    s.sched.end_target();
     const pct_stats *st = s.sched.stats();
     if (!st) {
         fprintf(stderr, "error: reading stats: %s\n", strerror(errno));
@@ -448,7 +530,19 @@ bool do_run(Session &s, const pct_run_ctl &ctl, RunRecord &rec) {
     }
     rec.stats = *st;
     s.prev_threads = st->nr_threads;
-    if (rec.result.outcome == Outcome::Crash && !s.sched.crash(rec.crash)) rec.crash = {};
+    if (rec.result.outcome == Outcome::Crash && !rec.result.captured) {
+        pct_crash c{};
+        if (s.sched.crash(c)) rec.crash = crash_from_bpf(c, s.sym);
+    }
+    if (rec.crash.valid && rec.crash.ltid < 0) {  // captured: find the thread's ltid
+        std::vector<pct_thread_info> ts = s.sched.threads(st->nr_threads);
+        for (size_t i = 0; i < ts.size(); i++)
+            if (ts[i].tid == rec.crash.tid) rec.crash.ltid = static_cast<int>(i);
+    }
+    const RunResult &r = rec.result;
+    if (r.outcome == Outcome::Crash) rec.failure = analyze_crash(r.code, rec.crash, s.exe_base);
+    else if (r.outcome == Outcome::Hang) rec.failure = analyze_hang(rec.hang, r.quiesced);
+    else if (r.outcome == Outcome::Error) rec.failure.signature = "exit " + std::to_string(r.code);
     rec.events = s.sched.take_events();
     std::sort(rec.events.begin(), rec.events.end(),
               [](const pct_event &a, const pct_event &b) { return a.seq < b.seq; });
@@ -471,6 +565,46 @@ int main(int argc, char **argv) {
         return 2;
     }
     setvbuf(stdout, nullptr, _IOLBF, 0);
+
+    // --replay: the trace header supplies the command and every setting that
+    // shapes the schedule; the per-run seed + k rebuild the same priorities
+    // and change points.
+    std::string replay_sig;
+    if (!o.replay_path.empty()) {
+        Trace t;
+        std::string err;
+        if (!read_trace(o.replay_path, t, &err)) {
+            fprintf(stderr, "error: %s\n", err.c_str());
+            return 1;
+        }
+        const TraceHeader &h = t.hdr;
+        std::istringstream words(std::string(h.command, strnlen(h.command, sizeof(h.command))));
+        for (std::string w; words >> w;) o.replay_argv_store.push_back(w);
+        if (o.replay_argv_store.empty()) {
+            fprintf(stderr, "error: %s records no command\n", o.replay_path.c_str());
+            return 1;
+        }
+        for (std::string &w : o.replay_argv_store) o.replay_argv.push_back(w.data());
+        o.replay_argv.push_back(nullptr);
+        o.cmd = o.replay_argv.data();
+        o.depth = h.depth;
+        o.k = h.k;
+        o.run_seed = h.seed;
+        o.run_seed_given = true;
+        o.seed = h.session_seed;
+        o.seed_given = true;
+        o.instr_period = h.instr_period;
+        o.preempt_opt = static_cast<long>(h.preempt_ns / 1000);
+        o.starve_ms = static_cast<unsigned>(h.starve_ns / 1'000'000);
+        o.slice_us = static_cast<unsigned>(h.slice_ns / 1000);
+        o.instr_per_cpu = h.version >= 5 ? !h.instr_per_thread : true;
+        if (o.cpu < 0) o.cpu = static_cast<int>(h.target_cpu);
+        replay_sig.assign(h.failure_sig, strnlen(h.failure_sig, sizeof(h.failure_sig)));
+        printf("[pctsched] replaying %s: run %u of session 0x%016" PRIx64 ", outcome %s%s%s\n",
+               o.replay_path.c_str(), h.run_index, h.session_seed,
+               outcome_name(static_cast<Outcome>(h.outcome)), replay_sig.empty() ? "" : ": ",
+               replay_sig.c_str());
+    }
 
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
     if (o.cpu < 0) o.cpu = static_cast<int>(ncpu - 1);
@@ -518,6 +652,7 @@ int main(int argc, char **argv) {
     sc.preempt_ns = o.depth ? uint64_t{o.preempt_us} * 1000 : 0;
     sc.starve_ns = uint64_t{o.starve_ms} * 1'000'000;
     sc.instr_period = o.depth ? o.instr_period : 0;
+    sc.instr_per_thread = !o.instr_per_cpu;
     if (!sched.load(sc) || !sched.attach()) return 1;
     printf("[pctsched] attached: cpu=%d depth=%u preempt=%uus instr-period=%" PRIu64
            " starve=%ums slice=%uus seed=0x%016" PRIx64 " runs=%u timeout=%.1fs aslr=%s\n",
@@ -534,8 +669,13 @@ int main(int argc, char **argv) {
     lo.keep_aslr = o.keep_aslr;
     lo.allow_core = o.allow_core;
     lo.quiesce_s = o.quiesce_ms / 1000.0;
-    Session S{o, sched, sc, join_command(o.cmd), lo, sym, exe};
+    lo.capture = !o.core_dir.empty();
+    if (lo.capture && mkdir(o.core_dir.c_str(), 0755) && errno != EEXIST) {
+        fprintf(stderr, "error: mkdir %s: %s\n", o.core_dir.c_str(), strerror(errno));
+        return 1;
+    }
     std::string exe_base = exe.substr(exe.rfind('/') + 1);
+    Session S{o, sched, sc, join_command(o.cmd), lo, sym, exe, exe_base};
 
     // ---- calibration: estimate k, the number of steps in a run ----
     // k is how many steps the change points are drawn from: a quantile of
@@ -567,6 +707,14 @@ int main(int argc, char **argv) {
 
     unsigned counts[5] = {};
     std::map<std::string, Bucket> buckets;
+    struct Sample {
+        unsigned run;
+        uint64_t seed, k;
+        pct_run_ctl ctl;
+        std::string signature;  // empty = passed
+    };
+    std::vector<Sample> fail_samples, pass_samples;
+    unsigned replay_matches = 0;
     unsigned early_hangs = 0;
     long first_failure = -1;
     uint64_t tot_switches = 0, tot_threads = 0, tot_events = 0, tot_steps = 0, tot_hits = 0;
@@ -615,10 +763,7 @@ int main(int argc, char **argv) {
         Bucket *bucket = nullptr;
         bool new_bucket = false;
         if (failed && r.outcome != Outcome::SetupFailed) {
-            Failure f;
-            if (r.outcome == Outcome::Crash) f = analyze_crash(r.code, rec.crash, sym, exe_base);
-            else if (r.outcome == Outcome::Hang) f = analyze_hang(rec.hang, r.quiesced);
-            else f.signature = "exit " + std::to_string(r.code);
+            const Failure &f = rec.failure;
             if (r.quiesced) early_hangs++;
             auto [it, inserted] = buckets.try_emplace(f.signature);
             bucket = &it->second;
@@ -646,6 +791,9 @@ int main(int argc, char **argv) {
                    run_seed, k, cps_string(ctl).c_str(), (unsigned long long)st.nr_steps,
                    (unsigned long long)st.nr_change_points_hit, (unsigned long long)st.nr_threads,
                    (unsigned long long)st.nr_switches, (unsigned long long)st.nr_starved);
+            if (!rec.core_path.empty())
+                printf("  core: %s\n    open with: gdb %s %s\n", rec.core_path.c_str(), exe.c_str(),
+                       rec.core_path.c_str());
             if (bucket) printf("  bug #%u%s: %s\n", bucket->id, new_bucket ? " (new)" : "",
                                bucket->signature.c_str());
             if (new_bucket && !bucket->detail.empty()) fputs(bucket->detail.c_str(), stdout);
@@ -676,6 +824,7 @@ int main(int argc, char **argv) {
             h.nr_steps = st.nr_steps;
             h.nr_change_points_hit = st.nr_change_points_hit;
             h.instr_period = sc.instr_period;
+            h.instr_per_thread = sc.instr_per_thread ? 1 : 0;
             if (bucket) snprintf(h.failure_sig, sizeof(h.failure_sig), "%s", bucket->signature.c_str());
             char name[64];
             snprintf(name, sizeof(name), "/run-%06u-%s.pcttrace", run, outcome_name(r.outcome));
@@ -691,11 +840,57 @@ int main(int argc, char **argv) {
         }
 
         if (auto_k) push_steps(st.nr_steps);
+        if (r.outcome != Outcome::SetupFailed) {
+            auto &v = failed ? fail_samples : pass_samples;
+            if (v.size() < o.reproduce_max) v.push_back({run, run_seed, k, ctl, rec.failure.signature});
+        }
+        if (!replay_sig.empty() && rec.failure.signature == replay_sig) replay_matches++;
         if (r.outcome == Outcome::SetupFailed) break;
         if (failed && o.stop_on_failure) break;
     }
 
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+
+    // ---- reproduction: rerun sampled seeds with identical inputs ----
+    struct ReproResult {
+        unsigned same = 0, other_failure = 0, passed = 0, total = 0;
+    };
+    ReproResult repro_fail, repro_pass;
+    if (o.reproduce && !S.ejected) {
+        printf("\n[pctsched] reproduction: %zu failing and %zu passing seeds, %u reruns each\n",
+               fail_samples.size(), pass_samples.size(), o.reproduce);
+        for (auto *group : {&fail_samples, &pass_samples}) {
+            for (const Sample &smp : *group) {
+                unsigned same = 0, other = 0, ok = 0;
+                for (unsigned i = 0; i < o.reproduce; i++) {
+                    RunRecord rec;
+                    if (!do_run(S, smp.ctl, rec)) break;
+                    if (rec.result.outcome == Outcome::Ok) ok++;
+                    else if (rec.failure.signature == smp.signature) same++;
+                    else other++;
+                }
+                ReproResult &rr = group == &fail_samples ? repro_fail : repro_pass;
+                // For a passing seed, "same" means it passed again.
+                unsigned agree = group == &fail_samples ? same : ok;
+                rr.same += agree;
+                rr.other_failure += group == &fail_samples ? other : other + same;
+                rr.passed += group == &fail_samples ? ok : 0;
+                rr.total += same + other + ok;
+                printf("  run %-5u seed 0x%016" PRIx64 " %-6s %2u/%u same%s%s\n", smp.run, smp.seed,
+                       smp.signature.empty() ? "passed" : "failed", agree, same + other + ok,
+                       smp.signature.empty() ? "" : "  ", smp.signature.c_str());
+            }
+        }
+        auto pct_ = [](unsigned a, unsigned b) { return b ? 100.0 * a / b : 0.0; };
+        printf("[pctsched] reproduction: failing seeds fail the same way %u/%u (%.1f%%), "
+               "fail differently %u, pass %u; passing seeds pass again %u/%u (%.1f%%)\n",
+               repro_fail.same, repro_fail.total, pct_(repro_fail.same, repro_fail.total),
+               repro_fail.other_failure, repro_fail.passed, repro_pass.same, repro_pass.total,
+               pct_(repro_pass.same, repro_pass.total));
+    }
+    if (!replay_sig.empty())
+        printf("[pctsched] replay: %u/%u runs reproduced \"%s\"\n", replay_matches, done,
+               replay_sig.c_str());
     sched.detach();
     const pct_stats *fin = sched.stats();
 
@@ -751,10 +946,16 @@ int main(int argc, char **argv) {
                        ",\n  \"preempt_us\": %u,\n  \"k_quantile\": %g,\n  \"session_seed\": %" PRIu64
                        ",\n  \"runs\": %u,\n  \"seconds\": %.3f,\n  \"ok\": %u, \"crash\": %u, "
                        "\"hang\": %u, \"error\": %u, \"setup_failed\": %u,\n"
-                       "  \"first_failure\": %ld,\n  \"hit_rate\": %.4f,\n  \"buckets\": [",
+                       "  \"first_failure\": %ld,\n  \"hit_rate\": %.4f,\n"
+                       "  \"instr_per_thread\": %d,\n"
+                       "  \"reproduce\": {\"reruns\": %u, \"fail_same\": %u, \"fail_total\": %u, "
+                       "\"fail_other\": %u, \"fail_passed\": %u, \"pass_same\": %u, \"pass_total\": %u},\n"
+                       "  \"buckets\": [",
                     json_escape(S.command).c_str(), o.depth, sc.instr_period, o.preempt_us,
                     o.k_quantile, o.seed, done, secs, counts[0], counts[1], counts[2], counts[3],
-                    counts[4], first_failure, done ? double(tot_hits) / done : 0.0);
+                    counts[4], first_failure, done ? double(tot_hits) / done : 0.0,
+                    sc.instr_per_thread ? 1 : 0, o.reproduce, repro_fail.same, repro_fail.total,
+                    repro_fail.other_failure, repro_fail.passed, repro_pass.same, repro_pass.total);
             bool first = true;
             for (auto &[sig, b] : buckets) {
                 fprintf(j, "%s\n    {\"id\": %u, \"count\": %u, \"first_run\": %u, \"seed\": %" PRIu64

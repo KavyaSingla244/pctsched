@@ -63,6 +63,7 @@ bool Scheduler::load(const SchedulerConfig &c) {
     cfg.starve_ns = c.starve_ns;
     target_cpu_ = c.target_cpu;
     instr_period_ = c.instr_period;
+    instr_per_thread_ = c.instr_per_thread;
     memcpy(ro.data(), &cfg, sizeof(cfg));
     if (int err = bpf_map__set_initial_value(rodata_, ro.data(), ro.size())) {
         fprintf(stderr, "error: set .rodata: %s\n", strerror(-err));
@@ -112,7 +113,7 @@ bool Scheduler::attach() {
         fprintf(stderr, "error: attach struct_ops: %s\n", strerror(errno));
         return false;
     }
-    if (instr_period_) {
+    if (instr_period_ && !instr_per_thread_) {
         // One counter for the whole target CPU, user-mode instructions only;
         // the BPF program ignores overflows that hit non-target tasks.
         perf_event_attr a{};
@@ -141,7 +142,47 @@ bool Scheduler::attach() {
     return true;
 }
 
+bool Scheduler::begin_target(pid_t pid) {
+    if (!instr_period_ || !instr_per_thread_) return true;
+    end_target();
+    perf_event_attr a{};
+    a.size = sizeof(a);
+    a.type = PERF_TYPE_HARDWARE;
+    a.config = PERF_COUNT_HW_INSTRUCTIONS;
+    a.sample_period = instr_period_;
+    a.exclude_kernel = 1;
+    a.exclude_hv = 1;
+    a.disabled = 1;
+    a.enable_on_exec = 1;  // count the target program, not the launcher's pre-exec code
+    a.inherit = 1;         // every thread it creates gets its own counter + this program
+    thread_fd_ = static_cast<int>(syscall(SYS_perf_event_open, &a, pid, -1, -1, PERF_FLAG_FD_CLOEXEC));
+    if (thread_fd_ < 0) {
+        fprintf(stderr, "error: perf_event_open(instructions, pid %d): %s\n", pid, strerror(errno));
+        return false;
+    }
+    bpf_program *prog = bpf_object__find_program_by_name(obj_, "on_instr_overflow");
+    thread_link_ = prog ? bpf_program__attach_perf_event(prog, thread_fd_) : nullptr;
+    if (!thread_link_) {
+        fprintf(stderr, "error: attach on_instr_overflow to pid %d: %s\n", pid, strerror(errno));
+        end_target();
+        return false;
+    }
+    return true;
+}
+
+void Scheduler::end_target() {
+    if (thread_link_) {
+        bpf_link__destroy(thread_link_);
+        thread_link_ = nullptr;
+    }
+    if (thread_fd_ >= 0) {
+        close(thread_fd_);
+        thread_fd_ = -1;
+    }
+}
+
 void Scheduler::detach() {
+    end_target();
     if (instr_link_) {
         bpf_link__destroy(instr_link_);
         instr_link_ = nullptr;

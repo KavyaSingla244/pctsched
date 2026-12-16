@@ -217,8 +217,56 @@ run() {  # run <label> <timeout-seconds> <command...>
         f=$(ls "$TR/order_violation"/*.pcttrace 2>/dev/null | head -1)
         [ -n "$f" ] && "$ROOT/build/pcttrace" info "$f"
         ;;
+    phase5)
+        PCT="$ROOT/build/pctsched"
+        BENCH="$ROOT/build/bench"
+        HT="$ROOT/build/hang_targets"
+        TR="$LOGDIR/traces-phase5"
+        JS="$LOGDIR/json-phase5"
+        CORES="$LOGDIR/cores-phase5"
+        rm -rf "$TR" "$JS" "$CORES"
+        mkdir -p "$TR" "$JS" "$CORES"
+        # 1. Reproducibility: rerun 10 failing + 10 passing seeds 20x each, for
+        #    per-thread counters (new default), one CPU-wide counter, and timer steps.
+        for cfg in thread cpu timer; do
+            case $cfg in
+                thread) opts="--instr-scope thread" ;;
+                cpu)    opts="--instr-scope cpu" ;;
+                timer)  opts="--instr-period 0" ;;
+            esac
+            run "500x order_violation $cfg" 900 "$PCT" --seed 1 --runs 500 --timeout 1 $opts \
+                --reproduce 20 --trace-dir "$TR/order_violation-$cfg" \
+                --json "$JS/order_violation-$cfg.json" -- "$BENCH/order_violation"
+            run "300x window_race w=10000ns $cfg" 900 "$PCT" --seed 1 --runs 300 --timeout 2 $opts \
+                --reproduce 20 --trace-dir "$TR/window-$cfg" \
+                --json "$JS/window-$cfg.json" -- "$BENCH/window_race" 10000
+            run "300x window_race w=1000ns $cfg" 900 "$PCT" --seed 1 --runs 300 --timeout 2 $opts \
+                --save none --json "$JS/window1us-$cfg.json" -- "$BENCH/window_race" 1000
+        done
+        # 2. Replay saved failures from their trace files, then capture cores.
+        for d in order_violation-thread window-thread; do
+            f=$(ls "$TR/$d"/*.pcttrace 2>/dev/null | head -1)
+            [ -z "$f" ] && continue
+            run "replay 20x $d" 300 "$PCT" --replay "$f" --runs 20 --save none
+            run "replay+core $d" 300 "$PCT" --replay "$f" --runs 1 --save none --core-dir "$CORES/$d"
+        done
+        run "core deadlock" 120 "$PCT" --seed 1 --runs 1 --timeout 2 --core-dir "$CORES/deadlock" \
+            --save none -- "$HT" deadlock
+        # 3. Open each core in GDB, as a user would.
+        for core in "$CORES"/*/core-*; do
+            [ -e "$core" ] || continue
+            case $core in
+                */deadlock/*)        exe="$HT" ;;
+                */order_violation-*) exe="$BENCH/order_violation" ;;
+                *)                   exe="$BENCH/window_race" ;;
+            esac
+            echo "===== gdb $exe $core"
+            gdb -q -batch -ex 'set debuginfod enabled off' -ex 'info threads' \
+                -ex 'thread apply all bt 8' "$exe" "$core" 2>&1 | grep -v '^\[New LWP' | head -60
+        done
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5)"
         exit 2
         ;;
     esac

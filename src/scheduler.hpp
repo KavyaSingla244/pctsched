@@ -24,6 +24,9 @@ struct SchedulerConfig {
     uint64_t preempt_ns = 0;       // mean preemption-timer interval, 0 = off
     uint64_t starve_ns = 20'000'000;
     uint64_t instr_period = 0;     // user instructions per PCT step, 0 = off
+    // Count each target thread's own user instructions (a per-process counter
+    // inherited by every thread) instead of everything on the target CPU.
+    bool instr_per_thread = true;
 };
 
 class Scheduler {
@@ -44,6 +47,12 @@ public:
     // points). Only safe when no target task is alive.
     bool reset(uint64_t nr_threads, const pct_run_ctl &ctl);
 
+    // Per-thread instruction counting: open the counter on a freshly forked
+    // target before it execs (it starts counting at exec and is inherited by
+    // every thread it creates), and close it after the run.
+    bool begin_target(pid_t pid);
+    void end_target();
+
     // The first fatal signal of the current run (valid == 0 if none).
     bool crash(pct_crash &out);
 
@@ -62,6 +71,9 @@ private:
     int instr_fd_ = -1;
     int target_cpu_ = 0;
     uint64_t instr_period_ = 0;
+    bool instr_per_thread_ = true;
+    bpf_link *thread_link_ = nullptr;
+    int thread_fd_ = -1;
     std::vector<bpf_link *> tp_links_;
     ring_buffer *rb_ = nullptr;
     std::vector<char> bss_buf_;

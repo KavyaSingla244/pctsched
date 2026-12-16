@@ -50,4 +50,9 @@ bool all_threads_waiting(pid_t pid);
 // pick each thread's "user function". The process is left running.
 HangReport inspect_hang(pid_t pid, Symbolizer &sym, const std::string &exe);
 
+// Symbolized stack of a stopped thread whose registers are already known
+// (capture mode reads them while the thread sits at its fatal signal).
+std::vector<Frame> stack_from_regs(pid_t pid, uint64_t ip, uint64_t sp, uint64_t bp,
+                                   Symbolizer &sym);
+
 }  // namespace pct

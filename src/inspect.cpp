@@ -91,9 +91,29 @@ bool read_mem(pid_t pid, uint64_t addr, void *buf, size_t len) {
     return process_vm_readv(pid, &local, 1, &remote, 1, 0) == static_cast<ssize_t>(len);
 }
 
+// Frame-pointer walk from a thread's registers, reading the target's memory.
+std::vector<uint64_t> walk_frames(pid_t pid, uint64_t ip, uint64_t sp, uint64_t bp) {
+    std::vector<uint64_t> pcs{ip};
+    // A thread stopped in a small libc wrapper (a blocked syscall) may have no
+    // frame of its own: its caller's return address is then at the top of the
+    // stack. Take it when it differs from the frame chain's first entry;
+    // non-code values are dropped later by the caller.
+    uint64_t top = 0, fp = bp, first_ret = 0, tmp[2];
+    if (fp && read_mem(pid, fp, tmp, sizeof(tmp))) first_ret = tmp[1];
+    if (read_mem(pid, sp, &top, sizeof(top)) && top != first_ret) pcs.push_back(top);
+    for (int i = 0; fp && i < kMaxFrames; i++) {
+        uint64_t fr[2];  // saved rbp, return address
+        if (!read_mem(pid, fp, fr, sizeof(fr)) || !fr[1]) break;
+        pcs.push_back(fr[1]);
+        if (fr[0] <= fp) break;  // stacks grow down: frames must move up
+        fp = fr[0];
+    }
+    return pcs;
+}
+
 // Stop one thread with PTRACE_SEIZE + PTRACE_INTERRUPT, read its registers,
-// walk the frame-pointer chain, detach (the thread resumes, and an
-// interrupted futex wait restarts).
+// walk its stack, detach (the thread resumes; an interrupted futex wait
+// restarts).
 std::vector<uint64_t> user_stack(pid_t pid, pid_t tid) {
     std::vector<uint64_t> pcs;
     if (ptrace(PTRACE_SEIZE, tid, nullptr, nullptr)) return pcs;
@@ -101,28 +121,26 @@ std::vector<uint64_t> user_stack(pid_t pid, pid_t tid) {
         int status = 0;
         if (waitpid(tid, &status, __WALL) == tid) {
             user_regs_struct regs{};
-            if (ptrace(PTRACE_GETREGS, tid, nullptr, &regs) == 0) {
-                pcs.push_back(regs.rip);
-                // A blocked thread sits in a small libc syscall wrapper that
-                // may not set up a frame: its caller's return address is then
-                // at the top of the stack. Take it when it looks like code
-                // and differs from the frame-pointer chain's first entry.
-                uint64_t top = 0, fp = regs.rbp;
-                uint64_t first_ret = 0, tmp[2];
-                if (fp && read_mem(pid, fp, tmp, sizeof(tmp))) first_ret = tmp[1];
-                if (read_mem(pid, regs.rsp, &top, sizeof(top)) && top != first_ret) pcs.push_back(top);
-                for (int i = 0; fp && i < kMaxFrames; i++) {
-                    uint64_t fr[2];  // saved rbp, return address
-                    if (!read_mem(pid, fp, fr, sizeof(fr)) || !fr[1]) break;
-                    pcs.push_back(fr[1]);
-                    if (fr[0] <= fp) break;  // stacks grow down: frames must move up
-                    fp = fr[0];
-                }
-            }
+            if (ptrace(PTRACE_GETREGS, tid, nullptr, &regs) == 0)
+                pcs = walk_frames(pid, regs.rip, regs.rsp, regs.rbp);
         }
     }
     ptrace(PTRACE_DETACH, tid, nullptr, nullptr);
     return pcs;
+}
+
+std::vector<Frame> symbolize_pcs(const std::vector<uint64_t> &pcs, const ProcessMaps &maps,
+                                 Symbolizer &sym) {
+    std::vector<Frame> out;
+    for (size_t i = 0; i < pcs.size(); i++) {
+        std::string path;
+        uint64_t off = 0;
+        // Anything outside an executable file mapping is not a code address
+        // (a stale stack word, or JIT code): drop it.
+        if (!maps.locate(pcs[i], path, off)) continue;
+        out.push_back(sym.from_file_offset(path, off, i > 0));
+    }
+    return out;
 }
 
 std::string basename_of(const std::string &p) {
@@ -131,6 +149,13 @@ std::string basename_of(const std::string &p) {
 }
 
 }  // namespace
+
+std::vector<Frame> stack_from_regs(pid_t pid, uint64_t ip, uint64_t sp, uint64_t bp,
+                                   Symbolizer &sym) {
+    ProcessMaps maps;
+    maps.load(pid);
+    return symbolize_pcs(walk_frames(pid, ip, sp, bp), maps, sym);
+}
 
 const char *hang_kind_name(HangKind k) {
     switch (k) {
@@ -192,18 +217,12 @@ HangReport inspect_hang(pid_t pid, Symbolizer &sym, const std::string &exe) {
 
     // Stacks, while every thread is still where it got stuck.
     for (ThreadReport &t : rep.threads) {
-        std::vector<uint64_t> pcs = user_stack(pid, t.tid);
-        for (size_t i = 0; i < pcs.size(); i++) {
-            std::string path;
-            uint64_t off = 0;
-            Frame f;
-            // Anything outside an executable file mapping is not a code
-            // address (a stale stack word, or JIT code): drop it.
-            if (!maps.locate(pcs[i], path, off)) continue;
-            f = sym.from_file_offset(path, off, i > 0);
-            if (t.user_function.empty() && f.file == exe_base && f.function != "?")
+        t.stack = symbolize_pcs(user_stack(pid, t.tid), maps, sym);
+        for (const Frame &f : t.stack) {
+            if (f.file == exe_base && f.function != "?") {
                 t.user_function = f.function;
-            t.stack.push_back(std::move(f));
+                break;
+            }
         }
     }
 
