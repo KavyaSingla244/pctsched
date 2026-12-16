@@ -116,8 +116,16 @@ run() {  # run <label> <timeout-seconds> <command...>
         run "200x spin_wait d=3"       300 "$PCT" --seed 1 --depth 3 --runs 200 --timeout 1 -- "$BENCH/spin_wait"
         run "100x contended_mutex d=3" 600 "$PCT" --seed 1 --depth 3 --runs 100 --timeout 2 -- "$BENCH/contended_mutex"
         ;;
+    spike)
+        # PMU feasibility probes. Loads no sched_ext scheduler.
+        echo "perf_event_max_sample_rate: $(cat /proc/sys/kernel/perf_event_max_sample_rate)"
+        run "pmu spike" 120 "$ROOT/build/pmu_spike"
+        echo "perf kernel messages:"
+        dmesg 2>/dev/null | grep -iE 'perf: |perf interrupt|NMI handler' | tail -10
+        echo "perf_event_max_sample_rate after: $(cat /proc/sys/kernel/perf_event_max_sample_rate)"
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike)"
         exit 2
         ;;
     esac

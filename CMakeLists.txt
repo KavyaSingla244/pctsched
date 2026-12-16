@@ -105,3 +105,14 @@ add_test(NAME perfetto_json_valid
 set_tests_properties(pcttrace_info pcttrace_schedule pcttrace_perfetto
   PROPERTIES DEPENDS trace_roundtrip)
 set_tests_properties(perfetto_json_valid PROPERTIES DEPENDS pcttrace_perfetto)
+
+# ---- PMU feasibility spike (option C) ----
+foreach(probe count kick timer irqwork)
+  bpf_object(spike_${probe})
+endforeach()
+add_executable(pmu_spike src/spike/pmu_spike.cpp)
+add_dependencies(pmu_spike spike_count_bpf spike_kick_bpf spike_timer_bpf spike_irqwork_bpf)
+target_link_libraries(pmu_spike PRIVATE PkgConfig::LIBBPF ${CMAKE_DL_LIBS})
+target_compile_definitions(pmu_spike PRIVATE SPIKE_OBJ_DIR="${CMAKE_BINARY_DIR}")
+target_compile_options(pmu_spike PRIVATE -Wall -Wextra -O1)
+target_link_options(pmu_spike PRIVATE -rdynamic)  # so dladdr can name sampled IPs

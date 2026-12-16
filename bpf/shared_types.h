@@ -4,12 +4,13 @@
 #define __SHARED_TYPES_H
 
 #ifndef __VMLINUX_H__
-#include <linux/types.h>
-typedef __u64 u64;
-typedef __u32 u32;
-typedef __u16 u16;
-typedef __s64 s64;
-typedef __s32 s32;
+/* Userspace: standard fixed-width types, so printf's PRIu64 etc. match. */
+#include <stdint.h>
+typedef uint64_t u64;
+typedef uint32_t u32;
+typedef uint16_t u16;
+typedef int64_t s64;
+typedef int32_t s32;
 #endif
 
 #define PCT_EXIT_REASON_LEN 128
