@@ -74,7 +74,7 @@ struct Options {
     unsigned preempt_us = 0;     // resolved
     unsigned starve_ms = 20;
     uint64_t instr_period = 1000;  // 0 = no instruction-count steps
-    double k_quantile = 0.5;     // k = this quantile of recent runs' step counts
+    double k_quantile = 1.0;     // k = this quantile of recent runs' step counts (1 = largest)
     double quiesce_ms = 50;      // early hang detection; 0 = off
     std::string json_path;
     bool stop_on_failure = false;
@@ -120,7 +120,7 @@ void usage(const char *prog) {
             "  --seed S           session seed (default: from the clock)\n"
             "  --run-seed S       use this exact per-run seed for every run (replay a run)\n"
             "  --k-quantile Q     auto k = Q-quantile of recent runs' step counts\n"
-            "                     (default 0.5; 1 = the largest, the Phase 3 behaviour)\n"
+            "                     (default 1 = the largest; see eval/results/phase4.md)\n"
             "  --instr-period P   take a step every P user instructions retired by the\n"
             "                     running thread (hardware counter; default 1000, 0 = off)\n"
             "  --preempt-us N     mean preemption-timer interval (default: 0 with\n"
@@ -538,10 +538,11 @@ int main(int argc, char **argv) {
     std::string exe_base = exe.substr(exe.rfind('/') + 1);
 
     // ---- calibration: estimate k, the number of steps in a run ----
-    // k is how many steps the change points are drawn from. Runs vary in
-    // length; k is a quantile of recent runs' step counts (the median by
-    // default): taking the largest, as Phase 3 did, leaves change points past
-    // the end of most runs, where they never fire.
+    // k is how many steps the change points are drawn from: a quantile of
+    // recent runs' step counts (--k-quantile). The largest (default) leaves
+    // change points past the end of short runs; the median fires more of them
+    // but never places one late in long runs. Neither won consistently in
+    // eval/results/phase4.md.
     bool auto_k = o.depth >= 2 && o.k == 0;
     uint64_t k = o.k;
     std::vector<uint64_t> step_hist;
