@@ -26,7 +26,7 @@ struct SchedulerConfig {
     uint64_t instr_period = 0;     // user instructions per PCT step, 0 = off
     // Count each target thread's own user instructions (a per-process counter
     // inherited by every thread) instead of everything on the target CPU.
-    bool instr_per_thread = true;
+    bool instr_per_thread = false;
 };
 
 class Scheduler {

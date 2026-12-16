@@ -77,7 +77,7 @@ struct Options {
     double k_quantile = 1.0;     // k = this quantile of recent runs' step counts (1 = largest)
     double quiesce_ms = 50;      // early hang detection; 0 = off
     std::string json_path;
-    bool instr_per_cpu = false;  // --instr-scope cpu: the Phase 3/4 CPU-wide counter
+    bool instr_per_cpu = true;   // --instr-scope: cpu (default) or thread; see phase5.md
     unsigned reproduce = 0;      // rerun each sampled seed this many times
     unsigned reproduce_max = 10; // how many failing (and passing) seeds to sample
     std::string replay_path;     // rerun the run recorded in this trace
@@ -130,8 +130,8 @@ void usage(const char *prog) {
             "                     (default 1 = the largest; see eval/results/phase4.md)\n"
             "  --instr-period P   take a step every P user instructions retired by the\n"
             "                     running thread (hardware counter; default 1000, 0 = off)\n"
-            "  --instr-scope S    thread (default): each thread counts its own user\n"
-            "                     instructions; cpu: one counter for the target CPU\n"
+            "  --instr-scope S    cpu (default): one counter for the target CPU;\n"
+            "                     thread: each thread counts its own user instructions\n"
             "  --preempt-us N     mean preemption-timer interval (default: 0 with\n"
             "                     instruction steps, else 20; 0 = off)\n"
             "  --starve-ms N      starvation guard threshold (default 20; 0 = off)\n"

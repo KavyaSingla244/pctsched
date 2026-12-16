@@ -21,9 +21,11 @@ the same path every time, reproduces 95-100% under all three step sources.
 window_race spins on the clock inside its window, so how many instructions
 it executes there depends on timing; its reruns are coin flips for some
 seeds. Each configuration samples different seeds (its own first 10
-failures), so the 78% vs 89% gap between thread and cpu is within per-seed
-variation. The per-thread counter stays the default because it isolates
-the target from other processes.
+failures), so the 78% vs 89% reproduction gap between thread and cpu is
+within per-seed variation. Detection is not: at 10 us the per-thread counter
+found the bug in 45% of runs against 64% for the CPU-wide counter (300 runs
+each), and equal at 1 us. The CPU-wide counter is therefore the default again;
+`--instr-scope thread` remains.
 
 Detection at a 1 us window (300 runs): thread 58.3%, cpu 59.0%, timer 12.7%.
 
