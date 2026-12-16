@@ -1,7 +1,8 @@
 # Known-bug corpus. Built -O0 -g so each racy load/store stays a separate
 # instruction and GDB shows real line numbers during replay.
 set(BUG_PROGRAMS
-  lost_update toctou abba_deadlock lost_wakeup order_violation double_free spin_wait)
+  lost_update toctou abba_deadlock lost_wakeup order_violation double_free spin_wait
+  contended_mutex)
 
 find_package(Threads REQUIRED)
 foreach(prog ${BUG_PROGRAMS})

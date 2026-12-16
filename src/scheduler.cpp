@@ -1,0 +1,155 @@
+#include "scheduler.hpp"
+
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <string_view>
+
+namespace pct {
+
+namespace {
+bool ends_with(std::string_view s, std::string_view suf) {
+    return s.size() >= suf.size() && s.substr(s.size() - suf.size()) == suf;
+}
+}  // namespace
+
+Scheduler::~Scheduler() {
+    detach();
+    if (rb_) ring_buffer__free(rb_);
+    if (obj_) bpf_object__close(obj_);
+}
+
+bool Scheduler::load(const SchedulerConfig &c) {
+    obj_ = bpf_object__open_file(c.obj_path.c_str(), nullptr);
+    if (!obj_) {
+        fprintf(stderr, "error: open %s: %s\n", c.obj_path.c_str(), strerror(errno));
+        return false;
+    }
+    bpf_map *map;
+    bpf_object__for_each_map(map, obj_) {
+        std::string_view name = bpf_map__name(map);
+        if (ends_with(name, ".bss")) bss_ = map;
+        if (ends_with(name, ".rodata")) rodata_ = map;
+    }
+    ops_ = bpf_object__find_map_by_name(obj_, "pct_ops");
+    thread_info_ = bpf_object__find_map_by_name(obj_, "thread_info");
+    events_map_ = bpf_object__find_map_by_name(obj_, "events");
+    if (!bss_ || !rodata_ || !ops_ || !thread_info_ || !events_map_) {
+        fprintf(stderr, "error: BPF object is missing an expected map\n");
+        return false;
+    }
+
+    // `cfg` is the only .rodata variable; patch it before load.
+    size_t ro_size = 0;
+    const void *ro_init = bpf_map__initial_value(rodata_, &ro_size);
+    if (!ro_init || ro_size < sizeof(pct_config)) {
+        fprintf(stderr, "error: unexpected .rodata size %zu\n", ro_size);
+        return false;
+    }
+    std::vector<char> ro(static_cast<const char *>(ro_init),
+                         static_cast<const char *>(ro_init) + ro_size);
+    pct_config cfg{};
+    cfg.target_cpu = static_cast<u32>(c.target_cpu);
+    cfg.slice_ns = c.slice_ns;
+    memcpy(ro.data(), &cfg, sizeof(cfg));
+    if (int err = bpf_map__set_initial_value(rodata_, ro.data(), ro.size())) {
+        fprintf(stderr, "error: set .rodata: %s\n", strerror(-err));
+        return false;
+    }
+    if (int err = bpf_map__set_max_entries(events_map_, c.ringbuf_mb * 1024u * 1024u)) {
+        fprintf(stderr, "error: ring buffer size: %s\n", strerror(-err));
+        return false;
+    }
+
+    if (int err = bpf_object__load(obj_)) {
+        fprintf(stderr, "error: load (verifier/BTF): %s\n", strerror(-err));
+        return false;
+    }
+    bss_buf_.resize(bpf_map__value_size(bss_));
+    if (bss_buf_.size() < sizeof(pct_stats)) {
+        fprintf(stderr, "error: .bss smaller than pct_stats\n");
+        return false;
+    }
+    rb_ = ring_buffer__new(bpf_map__fd(events_map_), &Scheduler::on_event, this, nullptr);
+    if (!rb_) {
+        fprintf(stderr, "error: ring_buffer__new: %s\n", strerror(errno));
+        return false;
+    }
+    return true;
+}
+
+bool Scheduler::attach() {
+    // Tracepoints first, so no futex event of the first run is missed.
+    for (const char *name : {"on_sys_enter", "on_sys_exit"}) {
+        bpf_program *prog = bpf_object__find_program_by_name(obj_, name);
+        bpf_link *l = prog ? bpf_program__attach(prog) : nullptr;
+        if (!l) {
+            fprintf(stderr, "error: attach %s: %s\n", name, strerror(errno));
+            return false;
+        }
+        tp_links_.push_back(l);
+    }
+    ops_link_ = bpf_map__attach_struct_ops(ops_);
+    if (!ops_link_) {
+        fprintf(stderr, "error: attach struct_ops: %s\n", strerror(errno));
+        return false;
+    }
+    return true;
+}
+
+void Scheduler::detach() {
+    if (ops_link_) {
+        bpf_link__destroy(ops_link_);
+        ops_link_ = nullptr;
+    }
+    for (bpf_link *l : tp_links_) bpf_link__destroy(l);
+    tp_links_.clear();
+}
+
+// Map lookup syscall: libbpf 1.3 does not remap .bss without a skeleton.
+const pct_stats *Scheduler::stats() {
+    const u32 key = 0;
+    if (bpf_map__lookup_elem(bss_, &key, sizeof(key), bss_buf_.data(), bss_buf_.size(), 0))
+        return nullptr;
+    return reinterpret_cast<const pct_stats *>(bss_buf_.data());
+}
+
+std::vector<pct_thread_info> Scheduler::threads(uint64_t n) {
+    std::vector<pct_thread_info> out;
+    for (u32 i = 0; i < n && i < PCT_MAX_THREADS; i++) {
+        pct_thread_info ti{};
+        if (bpf_map__lookup_elem(thread_info_, &i, sizeof(i), &ti, sizeof(ti), 0) == 0)
+            out.push_back(ti);
+    }
+    return out;
+}
+
+bool Scheduler::reset(uint64_t nr_threads) {
+    std::vector<char> zero(bss_buf_.size(), 0);
+    const u32 key = 0;
+    if (bpf_map__update_elem(bss_, &key, sizeof(key), zero.data(), zero.size(), 0)) return false;
+    pct_thread_info ti{};
+    for (u32 i = 0; i < nr_threads && i < PCT_MAX_THREADS; i++)
+        bpf_map__update_elem(thread_info_, &i, sizeof(i), &ti, sizeof(ti), 0);
+    events_.clear();
+    return true;
+}
+
+int Scheduler::on_event(void *ctx, void *data, size_t size) {
+    if (size < sizeof(pct_event)) return 0;
+    auto *self = static_cast<Scheduler *>(ctx);
+    pct_event e;
+    memcpy(&e, data, sizeof(e));
+    self->events_.push_back(e);
+    return 0;
+}
+
+int Scheduler::drain() { return ring_buffer__consume(rb_); }
+
+std::vector<pct_event> Scheduler::take_events() {
+    std::vector<pct_event> out;
+    out.swap(events_);
+    return out;
+}
+
+}  // namespace pct

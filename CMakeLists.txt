@@ -13,6 +13,13 @@ option(PCT_BUILD_BPF "Build the BPF scheduler and loaders (needs clang + libbpf)
 # ---- Benchmarks: plain pthread programs, no BPF dependency ----
 add_subdirectory(bench/own_bugs)
 
+# ---- Trace inspection/export: no BPF or root needed ----
+add_library(pct_trace STATIC src/trace_format.cpp)
+target_include_directories(pct_trace PUBLIC src)
+add_executable(pcttrace src/pcttrace.cpp)
+target_link_libraries(pcttrace PRIVATE pct_trace)
+target_compile_options(pcttrace PRIVATE -Wall -Wextra)
+
 if(NOT PCT_BUILD_BPF)
   return()
 endif()
@@ -77,9 +84,24 @@ target_compile_options(pct_smoke PRIVATE -Wall -Wextra)
 
 # ---- Phase 1+: pctsched ----
 bpf_object(pct)
-add_executable(pctsched src/pctsched.cpp)
+add_executable(pctsched src/pctsched.cpp src/scheduler.cpp src/launcher.cpp)
 add_dependencies(pctsched pct_bpf)
-target_link_libraries(pctsched PRIVATE PkgConfig::LIBBPF)
+target_link_libraries(pctsched PRIVATE PkgConfig::LIBBPF pct_trace)
 target_compile_definitions(pctsched PRIVATE
   PCT_BPF_OBJ="${CMAKE_BINARY_DIR}/pct.bpf.o")
 target_compile_options(pctsched PRIVATE -Wall -Wextra)
+
+# ---- Tests (no root): ctest --test-dir build ----
+enable_testing()
+add_executable(test_trace tests/test_trace.cpp)
+target_link_libraries(test_trace PRIVATE pct_trace)
+set(SYNTH ${CMAKE_BINARY_DIR}/synthetic.pcttrace)
+add_test(NAME trace_roundtrip COMMAND test_trace ${SYNTH})
+add_test(NAME pcttrace_info COMMAND pcttrace info ${SYNTH})
+add_test(NAME pcttrace_schedule COMMAND pcttrace schedule ${SYNTH})
+add_test(NAME pcttrace_perfetto COMMAND pcttrace perfetto ${SYNTH} ${CMAKE_BINARY_DIR}/synthetic.json)
+add_test(NAME perfetto_json_valid
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/check_perfetto.py ${CMAKE_BINARY_DIR}/synthetic.json)
+set_tests_properties(pcttrace_info pcttrace_schedule pcttrace_perfetto
+  PROPERTIES DEPENDS trace_roundtrip)
+set_tests_properties(perfetto_json_valid PROPERTIES DEPENDS pcttrace_perfetto)

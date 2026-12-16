@@ -24,7 +24,7 @@ fi
 finish() {
     ln -sf "$(basename "$LOG")" "$LOGDIR/latest.log"
     if [ -n "${SUDO_USER:-}" ]; then
-        chown -h "$SUDO_USER:" "$LOGDIR" "$LOG" "$LOGDIR/latest.log" 2>/dev/null
+        chown -hR "$SUDO_USER:" "$LOGDIR" 2>/dev/null
     fi
     echo
     echo "Log written to $LOG"
@@ -70,8 +70,23 @@ run() {  # run <label> <timeout-seconds> <command...>
         # Shorter slices = more preemption points: does that change anything yet?
         run "300x lost_update slice=50us" 400 "$PCT" --runs 300 --timeout 1 --slice-us 50 -- "$BENCH/lost_update"
         ;;
+    phase2)
+        PCT="$ROOT/build/pctsched"
+        BENCH="$ROOT/build/bench"
+        TR="$LOGDIR/traces-phase2"
+        rm -rf "$TR"
+        mkdir -p "$TR"
+        # One traced run each: tiny racy program, and real futex contention.
+        run "trace lost_update"     15 "$PCT" --trace-dir "$TR/lost_update" --save all -- "$BENCH/lost_update"
+        run "trace contended_mutex" 15 "$PCT" --trace-dir "$TR/contended_mutex" --save all -- "$BENCH/contended_mutex"
+        # Heavy thread churn: are any events dropped or lost?
+        run "trace stress-ng"       30 "$PCT" --trace-dir "$TR/stress" --save all -- stress-ng --pthread 4 --cpu 2 --timeout 3s --quiet
+        # Recording cost: compare with the 0.4-0.5s per 300 runs from phase1.
+        run "300x lost_wakeup traced" 400 "$PCT" --runs 300 --timeout 1 --trace-dir "$TR/lost_wakeup" -- "$BENCH/lost_wakeup"
+        run "300x contended_mutex traced" 400 "$PCT" --runs 300 --timeout 2 --trace-dir "$TR/contended_300" -- "$BENCH/contended_mutex"
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2)"
         exit 2
         ;;
     esac

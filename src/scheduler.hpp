@@ -1,0 +1,59 @@
+// Wrapper around the pct.bpf.o object: configure, load, attach, read stats,
+// drain the flight-recorder ring buffer. Plain libbpf object APIs, no
+// skeleton (system libbpf 1.3 is too old for bpftool 7.7 skeletons).
+#pragma once
+
+#include <bpf/libbpf.h>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+extern "C" {
+#include "../bpf/pct_shared.h"
+}
+
+namespace pct {
+
+struct SchedulerConfig {
+    std::string obj_path;
+    int target_cpu = 0;
+    uint64_t slice_ns = 5'000'000;
+    unsigned ringbuf_mb = PCT_RINGBUF_DEFAULT_MB;  // power of two
+};
+
+class Scheduler {
+public:
+    Scheduler() = default;
+    Scheduler(const Scheduler &) = delete;
+    Scheduler &operator=(const Scheduler &) = delete;
+    ~Scheduler();
+
+    bool load(const SchedulerConfig &cfg);
+    bool attach();  // struct_ops + futex tracepoints
+    void detach();
+
+    // Snapshot of the .bss stats (map lookup syscall). nullptr on error.
+    const pct_stats *stats();
+    std::vector<pct_thread_info> threads(uint64_t n);
+    // Zero per-run state. Only safe when no target task is alive.
+    bool reset(uint64_t nr_threads);
+
+    // Move everything currently in the ring buffer into `events_`.
+    int drain();
+    std::vector<pct_event> take_events();
+
+private:
+    static int on_event(void *ctx, void *data, size_t size);
+
+    bpf_object *obj_ = nullptr;
+    bpf_map *bss_ = nullptr, *rodata_ = nullptr, *ops_ = nullptr;
+    bpf_map *thread_info_ = nullptr, *events_map_ = nullptr;
+    bpf_link *ops_link_ = nullptr;
+    std::vector<bpf_link *> tp_links_;
+    ring_buffer *rb_ = nullptr;
+    std::vector<char> bss_buf_;
+    std::vector<pct_event> events_;
+};
+
+}  // namespace pct

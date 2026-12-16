@@ -1,76 +1,56 @@
-// pctsched, Phase 1: run a program pinned to one CPU under the pctsched
-// sched_ext scheduler, once or many times, and report per-thread scheduling
-// stats and outcomes.
+// pctsched: run a program pinned to one CPU under the pctsched sched_ext
+// scheduler, once or many times, recording every scheduling decision and
+// futex call into a flight-recorder trace.
 //
-//   sudo ./build/pctsched --cpu 11 -- ./build/bench/lost_update
-//   sudo ./build/pctsched --cpu 11 --runs 500 --timeout 2 -- ./build/bench/toctou
+//   sudo ./build/pctsched -- ./build/bench/lost_update
+//   sudo ./build/pctsched --runs 500 --timeout 2 --trace-dir traces -- ./build/bench/toctou
 //
-// The scheduler is loaded once and stays attached across runs; per-run stats
-// are reset between runs. Plain libbpf object APIs, no skeleton: see
-// smoke_main.cpp for why.
+// The scheduler is loaded once and stays attached across runs; per-run state
+// is reset between runs. Traces are saved for failing runs by default
+// (--save all to keep every run).
 
-#include <bpf/bpf.h>
-#include <bpf/libbpf.h>
-#include <fcntl.h>
-#include <poll.h>
-#include <sched.h>
 #include <signal.h>
-#include <sys/personality.h>
-#include <sys/syscall.h>
-#include <sys/wait.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <string>
 #include <string_view>
-#include <vector>
 
-extern "C" {
-#include "../bpf/pct_shared.h"
-}
+#include "launcher.hpp"
+#include "scheduler.hpp"
+#include "trace_format.hpp"
 
-#ifndef SCHED_EXT
-#define SCHED_EXT 7
-#endif
 #ifndef PCT_BPF_OBJ
 #define PCT_BPF_OBJ "pct.bpf.o"
 #endif
 
+using namespace pct;
+
 namespace {
 
+enum class SavePolicy { Failures, All, None };
+
 struct Options {
-    const char *obj_path = PCT_BPF_OBJ;
+    std::string obj_path = PCT_BPF_OBJ;
     int cpu = -1;  // default: last online CPU
     unsigned slice_us = 5000;
     unsigned runs = 1;
     double timeout_s = 5.0;
+    unsigned ringbuf_mb = PCT_RINGBUF_DEFAULT_MB;
     bool keep_aslr = false;
     bool verbose = false;
+    std::string trace_dir;
+    SavePolicy save = SavePolicy::Failures;
     char **cmd = nullptr;
-};
-
-enum class Outcome { Ok, Crash, Hang, Error, SetupFailed };
-
-const char *outcome_name(Outcome o) {
-    switch (o) {
-    case Outcome::Ok: return "ok";
-    case Outcome::Crash: return "crash";
-    case Outcome::Hang: return "hang";
-    case Outcome::Error: return "error";
-    case Outcome::SetupFailed: return "setup-failed";
-    }
-    return "?";
-}
-
-struct RunResult {
-    Outcome outcome = Outcome::Ok;
-    int code = 0;  // exit code or signal number
 };
 
 std::string read_scx_state() {
@@ -103,14 +83,17 @@ int libbpf_print(enum libbpf_print_level level, const char *fmt, va_list ap) {
 void usage(const char *prog) {
     fprintf(stderr,
             "usage: %s [options] -- command [args...]\n"
-            "  --cpu N         CPU to pin the target to (default: last online CPU)\n"
-            "  --slice-us N    time slice per dispatch in microseconds (default 5000)\n"
-            "  --runs N        run the command N times (default 1)\n"
-            "  --timeout S     seconds before a run counts as a hang (default 5)\n"
-            "  --keep-aslr     do not disable address-space randomisation\n"
-            "  --verbose       print the thread table for every run\n"
-            "  --obj PATH      BPF object (default: build dir pct.bpf.o)\n",
-            prog);
+            "  --cpu N            CPU to pin the target to (default: last online CPU)\n"
+            "  --slice-us N       time slice per dispatch in microseconds (default 5000)\n"
+            "  --runs N           run the command N times (default 1)\n"
+            "  --timeout S        seconds before a run counts as a hang (default 5)\n"
+            "  --trace-dir DIR    write flight-recorder traces here\n"
+            "  --save WHICH       failures (default) | all | none\n"
+            "  --ringbuf-mb N     ring buffer size, power of two (default %d)\n"
+            "  --keep-aslr        do not disable address-space randomisation\n"
+            "  --verbose          print the thread table for every run\n"
+            "  --obj PATH         BPF object (default: build dir pct.bpf.o)\n",
+            prog, PCT_RINGBUF_DEFAULT_MB);
 }
 
 bool parse_args(int argc, char **argv, Options &o) {
@@ -130,6 +113,16 @@ bool parse_args(int argc, char **argv, Options &o) {
             o.runs = strtoul(v, nullptr, 10);
         } else if (a == "--timeout" && (v = next())) {
             o.timeout_s = atof(v);
+        } else if (a == "--trace-dir" && (v = next())) {
+            o.trace_dir = v;
+        } else if (a == "--save" && (v = next())) {
+            std::string_view s = v;
+            if (s == "failures") o.save = SavePolicy::Failures;
+            else if (s == "all") o.save = SavePolicy::All;
+            else if (s == "none") o.save = SavePolicy::None;
+            else return false;
+        } else if (a == "--ringbuf-mb" && (v = next())) {
+            o.ringbuf_mb = strtoul(v, nullptr, 10);
         } else if (a == "--obj" && (v = next())) {
             o.obj_path = v;
         } else if (a == "--keep-aslr") {
@@ -143,197 +136,19 @@ bool parse_args(int argc, char **argv, Options &o) {
     return false;
 }
 
-// ---------------------------------------------------------------------------
-// BPF object handling
-
-class Scheduler {
-public:
-    ~Scheduler() {
-        detach();
-        if (obj_) bpf_object__close(obj_);
+std::string join_command(char **argv) {
+    std::string s;
+    for (char **a = argv; *a; a++) {
+        if (!s.empty()) s += ' ';
+        s += *a;
     }
-
-    bool load(const Options &o) {
-        obj_ = bpf_object__open_file(o.obj_path, nullptr);
-        if (!obj_) {
-            fprintf(stderr, "error: open %s: %s\n", o.obj_path, strerror(errno));
-            return false;
-        }
-        bpf_map *map;
-        bpf_object__for_each_map(map, obj_) {
-            std::string_view name = bpf_map__name(map);
-            if (ends_with(name, ".bss")) bss_ = map;
-            if (ends_with(name, ".rodata")) rodata_ = map;
-        }
-        ops_ = bpf_object__find_map_by_name(obj_, "pct_ops");
-        thread_info_ = bpf_object__find_map_by_name(obj_, "thread_info");
-        if (!bss_ || !rodata_ || !ops_ || !thread_info_) {
-            fprintf(stderr, "error: BPF object is missing .bss/.rodata/pct_ops/thread_info\n");
-            return false;
-        }
-
-        // `cfg` is the only .rodata variable; patch it before load.
-        size_t ro_size = 0;
-        const void *ro_init = bpf_map__initial_value(rodata_, &ro_size);
-        if (!ro_init || ro_size < sizeof(pct_config)) {
-            fprintf(stderr, "error: unexpected .rodata size %zu\n", ro_size);
-            return false;
-        }
-        std::vector<char> ro(static_cast<const char *>(ro_init),
-                             static_cast<const char *>(ro_init) + ro_size);
-        pct_config cfg{};
-        cfg.target_cpu = static_cast<u32>(o.cpu);
-        cfg.slice_ns = static_cast<u64>(o.slice_us) * 1000;
-        memcpy(ro.data(), &cfg, sizeof(cfg));
-        if (int err = bpf_map__set_initial_value(rodata_, ro.data(), ro.size())) {
-            fprintf(stderr, "error: set .rodata: %s\n", strerror(-err));
-            return false;
-        }
-
-        if (int err = bpf_object__load(obj_)) {
-            fprintf(stderr, "error: load (verifier/BTF): %s\n", strerror(-err));
-            return false;
-        }
-        bss_buf_.resize(bpf_map__value_size(bss_));
-        if (bss_buf_.size() < sizeof(pct_stats)) {
-            fprintf(stderr, "error: .bss smaller than pct_stats\n");
-            return false;
-        }
-        return true;
-    }
-
-    bool attach() {
-        link_ = bpf_map__attach_struct_ops(ops_);
-        if (!link_) {
-            fprintf(stderr, "error: attach struct_ops: %s\n", strerror(errno));
-            return false;
-        }
-        return true;
-    }
-
-    void detach() {
-        if (link_) {
-            bpf_link__destroy(link_);
-            link_ = nullptr;
-        }
-    }
-
-    // Map lookup syscall: libbpf 1.3 does not remap .bss without a skeleton.
-    const pct_stats *stats() {
-        const u32 key = 0;
-        if (bpf_map__lookup_elem(bss_, &key, sizeof(key), bss_buf_.data(), bss_buf_.size(), 0))
-            return nullptr;
-        return reinterpret_cast<const pct_stats *>(bss_buf_.data());
-    }
-
-    std::vector<pct_thread_info> threads(u64 n) {
-        std::vector<pct_thread_info> out;
-        for (u32 i = 0; i < n && i < PCT_MAX_THREADS; i++) {
-            pct_thread_info ti{};
-            if (bpf_map__lookup_elem(thread_info_, &i, sizeof(i), &ti, sizeof(ti), 0) == 0)
-                out.push_back(ti);
-        }
-        return out;
-    }
-
-    // Zero per-run state. Only safe when no target task is alive.
-    bool reset(u64 nr_threads) {
-        std::vector<char> zero(bss_buf_.size(), 0);
-        const u32 key = 0;
-        if (bpf_map__update_elem(bss_, &key, sizeof(key), zero.data(), zero.size(), 0))
-            return false;
-        pct_thread_info ti{};
-        for (u32 i = 0; i < nr_threads && i < PCT_MAX_THREADS; i++)
-            bpf_map__update_elem(thread_info_, &i, sizeof(i), &ti, sizeof(ti), 0);
-        return true;
-    }
-
-private:
-    static bool ends_with(std::string_view s, std::string_view suf) {
-        return s.size() >= suf.size() && s.substr(s.size() - suf.size()) == suf;
-    }
-
-    bpf_object *obj_ = nullptr;
-    bpf_map *bss_ = nullptr, *rodata_ = nullptr, *ops_ = nullptr, *thread_info_ = nullptr;
-    bpf_link *link_ = nullptr;
-    std::vector<char> bss_buf_;
-};
-
-// ---------------------------------------------------------------------------
-// Launching the target
-
-// glibc's <sys/pidfd.h> lacks extern "C" guards, so call the syscall directly.
-int pidfd_open_(pid_t pid) { return static_cast<int>(syscall(SYS_pidfd_open, pid, 0)); }
-
-// Child side: pin, disable ASLR, switch to SCHED_EXT, exec. Setup errors are
-// reported through `errfd` (close-on-exec, so a successful exec sends nothing).
-[[noreturn]] void child_exec(const Options &o, int errfd) {
-    auto fail = [&](const char *what) {
-        int e = errno;
-        dprintf(errfd, "%s: %s", what, strerror(e));
-        _exit(127);
-    };
-    setpgid(0, 0);  // own process group, so a hang can be killed as a unit
-    cpu_set_t set;
-    CPU_ZERO(&set);
-    CPU_SET(o.cpu, &set);
-    if (sched_setaffinity(0, sizeof(set), &set)) fail("sched_setaffinity");
-    if (!o.keep_aslr && personality(ADDR_NO_RANDOMIZE) == -1) fail("personality");
-    sched_param sp{};
-    if (sched_setscheduler(0, SCHED_EXT, &sp)) fail("sched_setscheduler(SCHED_EXT)");
-    execvp(o.cmd[0], o.cmd);
-    fail("exec");
-    __builtin_unreachable();
+    return s;
 }
 
-RunResult run_once(const Options &o) {
-    int pipefd[2];
-    if (pipe2(pipefd, O_CLOEXEC)) {
-        perror("pipe2");
-        return {Outcome::SetupFailed, errno};
-    }
-    pid_t pid = fork();
-    if (pid < 0) {
-        perror("fork");
-        return {Outcome::SetupFailed, errno};
-    }
-    if (pid == 0) {
-        close(pipefd[0]);
-        child_exec(o, pipefd[1]);
-    }
-    close(pipefd[1]);
-    char errbuf[256] = {};
-    ssize_t n = read(pipefd[0], errbuf, sizeof(errbuf) - 1);
-    close(pipefd[0]);
-    if (n > 0) {
-        fprintf(stderr, "[pctsched] child setup failed: %s\n", errbuf);
-        waitpid(pid, nullptr, 0);
-        return {Outcome::SetupFailed, 0};
-    }
-
-    // Exec succeeded: wait with a timeout via pidfd.
-    int pfd = pidfd_open_(pid);
-    bool hung = false;
-    if (pfd >= 0) {
-        pollfd p{pfd, POLLIN, 0};
-        int ms = static_cast<int>(o.timeout_s * 1000);
-        int r;
-        while ((r = poll(&p, 1, ms)) < 0 && errno == EINTR) {
-        }
-        hung = (r == 0);
-        close(pfd);
-    }
-    if (hung) kill(-pid, SIGKILL);
-
-    int status = 0;
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-    }
-    kill(-pid, SIGKILL);  // reap anything the target left behind in its group
-
-    if (hung) return {Outcome::Hang, 0};
-    if (WIFSIGNALED(status)) return {Outcome::Crash, WTERMSIG(status)};
-    if (WIFEXITED(status) && WEXITSTATUS(status) != 0) return {Outcome::Error, WEXITSTATUS(status)};
-    return {Outcome::Ok, 0};
+int64_t unix_now_ns() {
+    timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    return int64_t{ts.tv_sec} * 1'000'000'000 + ts.tv_nsec;
 }
 
 void print_thread_table(const std::vector<pct_thread_info> &threads) {
@@ -351,7 +166,8 @@ void print_thread_table(const std::vector<pct_thread_info> &threads) {
 
 int main(int argc, char **argv) {
     Options o;
-    if (!parse_args(argc, argv, o) || o.runs == 0) {
+    if (!parse_args(argc, argv, o) || o.runs == 0 || o.ringbuf_mb == 0 ||
+        (o.ringbuf_mb & (o.ringbuf_mb - 1)) != 0) {
         usage(argv[0]);
         return 2;
     }
@@ -372,23 +188,33 @@ int main(int argc, char **argv) {
                 st.c_str());
         return 1;
     }
+    if (!o.trace_dir.empty() && mkdir(o.trace_dir.c_str(), 0755) && errno != EEXIST) {
+        fprintf(stderr, "error: mkdir %s: %s\n", o.trace_dir.c_str(), strerror(errno));
+        return 1;
+    }
 
     libbpf_set_print(libbpf_print);
     Scheduler sched;
-    if (!sched.load(o) || !sched.attach()) return 1;
-    printf("[pctsched] attached: cpu=%d slice=%uus runs=%u timeout=%.1fs aslr=%s\n", o.cpu,
-           o.slice_us, o.runs, o.timeout_s, o.keep_aslr ? "on" : "off");
+    SchedulerConfig sc{o.obj_path, o.cpu, uint64_t{o.slice_us} * 1000, o.ringbuf_mb};
+    if (!sched.load(sc) || !sched.attach()) return 1;
+    printf("[pctsched] attached: cpu=%d slice=%uus runs=%u timeout=%.1fs aslr=%s ringbuf=%uMB\n",
+           o.cpu, o.slice_us, o.runs, o.timeout_s, o.keep_aslr ? "on" : "off", o.ringbuf_mb);
 
     signal(SIGINT, SIG_IGN);  // Ctrl-C hits the target; we still detach cleanly
 
+    const std::string command = join_command(o.cmd);
+    LaunchOptions lo{o.cmd, o.cpu, o.timeout_s, o.keep_aslr, 5};
     unsigned counts[5] = {};
     long first_failure = -1;
-    u64 total_switches = 0, total_threads = 0, wrong_cpu = 0, no_ctx = 0;
+    uint64_t total_switches = 0, total_threads = 0, total_events = 0;
+    uint64_t wrong_cpu = 0, no_ctx = 0, dropped = 0, lost = 0;
+    unsigned traces_saved = 0;
     bool ejected = false;
     auto t0 = std::chrono::steady_clock::now();
 
     for (unsigned run = 1; run <= o.runs; run++) {
-        RunResult r = run_once(o);
+        int64_t start_ns = unix_now_ns();
+        RunResult r = run_target(lo, [&] { sched.drain(); });
         counts[static_cast<int>(r.outcome)]++;
         if (r.outcome != Outcome::Ok && first_failure < 0) first_failure = run;
 
@@ -397,19 +223,57 @@ int main(int argc, char **argv) {
             fprintf(stderr, "error: reading stats: %s\n", strerror(errno));
             break;
         }
+        std::vector<pct_event> events = sched.take_events();
+        std::sort(events.begin(), events.end(),
+                  [](const pct_event &a, const pct_event &b) { return a.seq < b.seq; });
+        // seq is assigned only to records that made it into the ring buffer,
+        // so every seq in [0, nr_events) must have arrived.
+        uint64_t run_lost = s->nr_events > events.size() ? s->nr_events - events.size() : 0;
+
         total_switches += s->nr_switches;
         total_threads += s->nr_threads;
+        total_events += events.size();
         wrong_cpu += s->nr_wrong_cpu;
         no_ctx += s->nr_no_ctx;
+        dropped += s->nr_dropped;
+        lost += run_lost;
 
-        if (o.runs == 1 || o.verbose || r.outcome != Outcome::Ok) {
+        bool failed = r.outcome != Outcome::Ok;
+        if (o.runs == 1 || o.verbose || failed) {
             printf("[run %u] %s", run, outcome_name(r.outcome));
             if (r.outcome == Outcome::Crash) printf(" (%s)", strsignal(r.code));
             if (r.outcome == Outcome::Error) printf(" (exit %d)", r.code);
-            printf("  threads=%llu runs=%llu switches=%llu wrong_cpu=%llu\n",
+            printf("  threads=%llu runs=%llu switches=%llu events=%zu dropped=%llu\n",
                    (unsigned long long)s->nr_threads, (unsigned long long)s->nr_runs,
-                   (unsigned long long)s->nr_switches, (unsigned long long)s->nr_wrong_cpu);
+                   (unsigned long long)s->nr_switches, events.size(),
+                   (unsigned long long)s->nr_dropped);
             if (o.runs == 1 || o.verbose) print_thread_table(sched.threads(s->nr_threads));
+        }
+
+        bool save = !o.trace_dir.empty() &&
+                    (o.save == SavePolicy::All || (o.save == SavePolicy::Failures && failed));
+        if (save) {
+            TraceHeader h{};
+            h.nr_dropped = s->nr_dropped + run_lost;
+            h.nr_threads = s->nr_threads;
+            h.slice_ns = sc.slice_ns;
+            h.target_cpu = o.cpu;
+            h.run_index = run;
+            h.outcome = static_cast<int32_t>(r.outcome);
+            h.outcome_code = r.code;
+            h.start_unix_ns = start_ns;
+            snprintf(h.command, sizeof(h.command), "%s", command.c_str());
+            char name[64];
+            snprintf(name, sizeof(name), "/run-%06u-%s.pcttrace", run, outcome_name(r.outcome));
+            std::string err;
+            if (write_trace(o.trace_dir + name, h, events, &err)) {
+                traces_saved++;
+                if (o.runs == 1 || o.verbose || failed)
+                    printf("  trace: %s%s (%zu events)\n", o.trace_dir.c_str(), name,
+                           events.size());
+            } else {
+                fprintf(stderr, "error: writing trace: %s\n", err.c_str());
+            }
         }
 
         if (s->exit.kind != 0) {
@@ -436,11 +300,16 @@ int main(int argc, char **argv) {
     if (done) {
         printf("[pctsched] failure rate %.2f%%, first failure at run %ld\n",
                100.0 * (done - counts[0]) / done, first_failure);
-        printf("[pctsched] avg threads/run %.1f, avg thread switches/run %.1f\n",
-               double(total_threads) / done, double(total_switches) / done);
+        printf("[pctsched] avg threads/run %.1f, avg thread switches/run %.1f, avg events/run %.1f\n",
+               double(total_threads) / done, double(total_switches) / done,
+               double(total_events) / done);
     }
-    printf("[pctsched] invariants: wrong_cpu=%llu no_ctx=%llu (both must be 0)\n",
+    if (!o.trace_dir.empty())
+        printf("[pctsched] traces saved: %u in %s\n", traces_saved, o.trace_dir.c_str());
+    printf("[pctsched] invariants: wrong_cpu=%llu no_ctx=%llu (must be 0)\n",
            (unsigned long long)wrong_cpu, (unsigned long long)no_ctx);
+    printf("[pctsched] trace completeness: dropped=%llu lost=%llu (0 = every event recorded)\n",
+           (unsigned long long)dropped, (unsigned long long)lost);
     if (s && !ejected)
         printf("[pctsched] detached: %s, state now %s\n", exit_kind_name(s->exit.kind),
                read_scx_state().c_str());
