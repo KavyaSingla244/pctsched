@@ -776,6 +776,7 @@ int main(int argc, char **argv) {
     uint64_t tot_instr_steps = 0, tot_instr_ignored = 0, tot_parallel = 0, tot_runs = 0;
     uint64_t wrong_cpu = 0, no_ctx = 0, dropped = 0, lost = 0;
     unsigned traces_saved = 0, done = 0;
+    std::string outcome_chars;  // one per run: . ok, C crash, H hang, E error, S setup failed
     auto t0 = std::chrono::steady_clock::now();
 
     for (unsigned run = 1; run <= o.runs; run++) {
@@ -787,6 +788,7 @@ int main(int argc, char **argv) {
         const RunResult &r = rec.result;
         const pct_stats &st = rec.stats;
         counts[static_cast<int>(r.outcome)]++;
+        outcome_chars += ".CHES"[static_cast<int>(r.outcome)];
         bool failed = r.outcome != Outcome::Ok;
         if (failed && first_failure < 0) {
             first_failure = run;
@@ -1030,7 +1032,7 @@ int main(int argc, char **argv) {
                         json_escape(sig).c_str());
                 first = false;
             }
-            fprintf(j, "\n  ]\n}\n");
+            fprintf(j, "\n  ],\n  \"outcomes\": \"%s\"\n}\n", outcome_chars.c_str());
             fclose(j);
         } else {
             fprintf(stderr, "error: writing %s: %s\n", o.json_path.c_str(), strerror(errno));

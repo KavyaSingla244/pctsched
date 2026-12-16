@@ -298,8 +298,18 @@ run() {  # run <label> <timeout-seconds> <command...>
         run "3x hang_targets deadlock 2cpu" 60 "$PCT" --seed 1 --cpus 2 --runs 3 --timeout 1 \
             --save none -- "$ROOT/build/hang_targets" deadlock
         ;;
+    phase7)
+        # Every tool on every benchmark (SCTBench CS + own corpus); per-cell
+        # JSON in logs/phase7, one "cell" line per tool x program here.
+        # About 1-1.5 hours.
+        rm -rf "$LOGDIR/phase7" "$LOGDIR/phase7-check"
+        # 1-minute pipeline check of the root-only tools first.
+        run "phase7 check" 600 python3 "$ROOT/eval/phase7.py" run --quick --out "$LOGDIR/phase7-check" \
+            --tools rr-chaos,pct-d3,pct-2cpu --only lazy01_bad,deadlock01_bad,stack_bad,account_ok
+        run "phase7 evaluation" 10800 python3 "$ROOT/eval/phase7.py" run
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7)"
         exit 2
         ;;
     esac

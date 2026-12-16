@@ -12,6 +12,7 @@ option(PCT_BUILD_BPF "Build the BPF scheduler and loaders (needs clang + libbpf)
 
 # ---- Benchmarks: plain pthread programs, no BPF dependency ----
 add_subdirectory(bench/own_bugs)
+add_subdirectory(bench/sctbench)
 
 # ---- Trace inspection/export: no BPF or root needed ----
 add_library(pct_trace STATIC src/trace_format.cpp)
