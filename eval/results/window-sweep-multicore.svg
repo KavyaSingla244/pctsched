@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" font-family="system-ui, sans-serif" font-size="12">
+<rect width="760" height="420" fill="#ffffff"/>
+<text x="64" y="22" font-size="14" font-weight="600" fill="#191919">Bug found (% of runs) vs. race-window size</text>
+<line x1="64" x2="570" y1="364.0" y2="364.0" stroke="#e5e5e5"/>
+<text x="56" y="368.0" text-anchor="end" fill="#666666">0%</text>
+<line x1="64" x2="570" y1="283.0" y2="283.0" stroke="#e5e5e5"/>
+<text x="56" y="287.0" text-anchor="end" fill="#666666">25%</text>
+<line x1="64" x2="570" y1="202.0" y2="202.0" stroke="#e5e5e5"/>
+<text x="56" y="206.0" text-anchor="end" fill="#666666">50%</text>
+<line x1="64" x2="570" y1="121.0" y2="121.0" stroke="#e5e5e5"/>
+<text x="56" y="125.0" text-anchor="end" fill="#666666">75%</text>
+<line x1="64" x2="570" y1="40.0" y2="40.0" stroke="#e5e5e5"/>
+<text x="56" y="44.0" text-anchor="end" fill="#666666">100%</text>
+<text x="64.0" y="382" text-anchor="middle" fill="#666666">~1 ns</text>
+<text x="266.4" y="382" text-anchor="middle" fill="#666666">100 ns</text>
+<text x="314.6846709776298" y="382" text-anchor="middle" fill="#666666">300 ns</text>
+<text x="367.59999999999997" y="382" text-anchor="middle" fill="#666666">1 µs</text>
+<text x="415.88467097762987" y="382" text-anchor="middle" fill="#666666">3 µs</text>
+<text x="468.8" y="382" text-anchor="middle" fill="#666666">10 µs</text>
+<text x="517.0846709776299" y="382" text-anchor="middle" fill="#666666">30 µs</text>
+<text x="570.0" y="382" text-anchor="middle" fill="#666666">100 µs</text>
+<text x="317.0" y="408" text-anchor="middle" fill="#666666">time between load and store (log scale)</text>
+<polyline fill="none" stroke="#257de0" stroke-width="2" points="64.0,364.0 266.4,337.0 314.7,272.2 367.6,60.5 415.9,40.0 468.8,41.1 517.1,41.1 570.0,40.0"/>
+<circle cx="64.0" cy="364.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Linux default (unpinned), window ~1 ns: 0/300 runs found the bug</title></circle>
+<circle cx="266.4" cy="337.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Linux default (unpinned), window 100 ns: 25/300 runs found the bug</title></circle>
+<circle cx="314.7" cy="272.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Linux default (unpinned), window 300 ns: 85/300 runs found the bug</title></circle>
+<circle cx="367.6" cy="60.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Linux default (unpinned), window 1 µs: 281/300 runs found the bug</title></circle>
+<circle cx="415.9" cy="40.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Linux default (unpinned), window 3 µs: 300/300 runs found the bug</title></circle>
+<circle cx="468.8" cy="41.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Linux default (unpinned), window 10 µs: 299/300 runs found the bug</title></circle>
+<circle cx="517.1" cy="41.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Linux default (unpinned), window 30 µs: 299/300 runs found the bug</title></circle>
+<circle cx="570.0" cy="40.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Linux default (unpinned), window 100 µs: 300/300 runs found the bug</title></circle>
+<text x="580" y="44.0" fill="#191919"><tspan fill="#257de0">■</tspan> Linux default (unpinned)</text>
+<polyline fill="none" stroke="#f47230" stroke-width="2" points="64.0,364.0 266.4,362.9 314.7,364.0 367.6,362.9 415.9,360.8 468.8,353.2 517.1,256.0 570.0,40.0"/>
+<circle cx="64.0" cy="364.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Linux default, one CPU, window ~1 ns: 0/300 runs found the bug</title></circle>
+<circle cx="266.4" cy="362.9" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Linux default, one CPU, window 100 ns: 1/300 runs found the bug</title></circle>
+<circle cx="314.7" cy="364.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Linux default, one CPU, window 300 ns: 0/300 runs found the bug</title></circle>
+<circle cx="367.6" cy="362.9" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Linux default, one CPU, window 1 µs: 1/300 runs found the bug</title></circle>
+<circle cx="415.9" cy="360.8" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Linux default, one CPU, window 3 µs: 3/300 runs found the bug</title></circle>
+<circle cx="468.8" cy="353.2" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Linux default, one CPU, window 10 µs: 10/300 runs found the bug</title></circle>
+<circle cx="517.1" cy="256.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Linux default, one CPU, window 30 µs: 100/300 runs found the bug</title></circle>
+<circle cx="570.0" cy="40.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Linux default, one CPU, window 100 µs: 300/300 runs found the bug</title></circle>
+<text x="580" y="59.0" fill="#191919"><tspan fill="#f47230">■</tspan> Linux default, one CPU</text>
+<polyline fill="none" stroke="#00b894" stroke-width="2" points="64.0,364.0 266.4,351.0 314.7,343.5 367.6,312.2 415.9,280.8 468.8,216.0 517.1,159.9 570.0,137.2"/>
+<circle cx="64.0" cy="364.0" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>PCT, timer steps, window ~1 ns: 0/300 runs found the bug</title></circle>
+<circle cx="266.4" cy="351.0" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>PCT, timer steps, window 100 ns: 12/300 runs found the bug</title></circle>
+<circle cx="314.7" cy="343.5" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>PCT, timer steps, window 300 ns: 19/300 runs found the bug</title></circle>
+<circle cx="367.6" cy="312.2" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>PCT, timer steps, window 1 µs: 48/300 runs found the bug</title></circle>
+<circle cx="415.9" cy="280.8" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>PCT, timer steps, window 3 µs: 77/300 runs found the bug</title></circle>
+<circle cx="468.8" cy="216.0" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>PCT, timer steps, window 10 µs: 137/300 runs found the bug</title></circle>
+<circle cx="517.1" cy="159.9" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>PCT, timer steps, window 30 µs: 189/300 runs found the bug</title></circle>
+<circle cx="570.0" cy="137.2" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>PCT, timer steps, window 100 µs: 210/300 runs found the bug</title></circle>
+<text x="580" y="141.2" fill="#191919"><tspan fill="#00b894">■</tspan> PCT, timer steps</text>
+<polyline fill="none" stroke="#f2a600" stroke-width="2" points="64.0,364.0 266.4,249.5 314.7,206.3 367.6,179.3 415.9,194.4 468.8,167.4 517.1,148.0 570.0,212.8"/>
+<circle cx="64.0" cy="364.0" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>PCT, instruction steps, window ~1 ns: 0/300 runs found the bug</title></circle>
+<circle cx="266.4" cy="249.5" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>PCT, instruction steps, window 100 ns: 106/300 runs found the bug</title></circle>
+<circle cx="314.7" cy="206.3" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>PCT, instruction steps, window 300 ns: 146/300 runs found the bug</title></circle>
+<circle cx="367.6" cy="179.3" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>PCT, instruction steps, window 1 µs: 171/300 runs found the bug</title></circle>
+<circle cx="415.9" cy="194.4" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>PCT, instruction steps, window 3 µs: 157/300 runs found the bug</title></circle>
+<circle cx="468.8" cy="167.4" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>PCT, instruction steps, window 10 µs: 182/300 runs found the bug</title></circle>
+<circle cx="517.1" cy="148.0" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>PCT, instruction steps, window 30 µs: 200/300 runs found the bug</title></circle>
+<circle cx="570.0" cy="212.8" r="4" fill="#f2a600" stroke="#ffffff" stroke-width="2"><title>PCT, instruction steps, window 100 µs: 140/300 runs found the bug</title></circle>
+<text x="580" y="216.8" fill="#191919"><tspan fill="#f2a600">■</tspan> PCT, instruction steps</text>
+<polyline fill="none" stroke="#ee7fac" stroke-width="2" points="64.0,362.9 266.4,73.5 314.7,44.3 367.6,40.0 415.9,41.1 468.8,40.0 570.0,40.0"/>
+<circle cx="64.0" cy="362.9" r="4" fill="#ee7fac" stroke="#ffffff" stroke-width="2"><title>PCT on 2 CPUs, window ~1 ns: 1/300 runs found the bug</title></circle>
+<circle cx="266.4" cy="73.5" r="4" fill="#ee7fac" stroke="#ffffff" stroke-width="2"><title>PCT on 2 CPUs, window 100 ns: 269/300 runs found the bug</title></circle>
+<circle cx="314.7" cy="44.3" r="4" fill="#ee7fac" stroke="#ffffff" stroke-width="2"><title>PCT on 2 CPUs, window 300 ns: 296/300 runs found the bug</title></circle>
+<circle cx="367.6" cy="40.0" r="4" fill="#ee7fac" stroke="#ffffff" stroke-width="2"><title>PCT on 2 CPUs, window 1 µs: 300/300 runs found the bug</title></circle>
+<circle cx="415.9" cy="41.1" r="4" fill="#ee7fac" stroke="#ffffff" stroke-width="2"><title>PCT on 2 CPUs, window 3 µs: 299/300 runs found the bug</title></circle>
+<circle cx="468.8" cy="40.0" r="4" fill="#ee7fac" stroke="#ffffff" stroke-width="2"><title>PCT on 2 CPUs, window 10 µs: 300/300 runs found the bug</title></circle>
+<circle cx="570.0" cy="40.0" r="4" fill="#ee7fac" stroke="#ffffff" stroke-width="2"><title>PCT on 2 CPUs, window 100 µs: 300/300 runs found the bug</title></circle>
+<text x="580" y="74.0" fill="#191919"><tspan fill="#ee7fac">■</tspan> PCT on 2 CPUs</text>
+<polyline fill="none" stroke="#008a17" stroke-width="2" points="64.0,364.0 266.4,355.4 314.7,193.4 367.6,43.2 415.9,40.0 468.8,40.0 570.0,40.0"/>
+<circle cx="64.0" cy="364.0" r="4" fill="#008a17" stroke="#ffffff" stroke-width="2"><title>FIFO on 2 CPUs, window ~1 ns: 0/300 runs found the bug</title></circle>
+<circle cx="266.4" cy="355.4" r="4" fill="#008a17" stroke="#ffffff" stroke-width="2"><title>FIFO on 2 CPUs, window 100 ns: 8/300 runs found the bug</title></circle>
+<circle cx="314.7" cy="193.4" r="4" fill="#008a17" stroke="#ffffff" stroke-width="2"><title>FIFO on 2 CPUs, window 300 ns: 158/300 runs found the bug</title></circle>
+<circle cx="367.6" cy="43.2" r="4" fill="#008a17" stroke="#ffffff" stroke-width="2"><title>FIFO on 2 CPUs, window 1 µs: 297/300 runs found the bug</title></circle>
+<circle cx="415.9" cy="40.0" r="4" fill="#008a17" stroke="#ffffff" stroke-width="2"><title>FIFO on 2 CPUs, window 3 µs: 300/300 runs found the bug</title></circle>
+<circle cx="468.8" cy="40.0" r="4" fill="#008a17" stroke="#ffffff" stroke-width="2"><title>FIFO on 2 CPUs, window 10 µs: 300/300 runs found the bug</title></circle>
+<circle cx="570.0" cy="40.0" r="4" fill="#008a17" stroke="#ffffff" stroke-width="2"><title>FIFO on 2 CPUs, window 100 µs: 300/300 runs found the bug</title></circle>
+<text x="580" y="89.0" fill="#191919"><tspan fill="#008a17">■</tspan> FIFO on 2 CPUs</text>
+</svg>
