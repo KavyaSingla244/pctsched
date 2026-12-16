@@ -5,6 +5,7 @@
 #include <sched.h>
 #include <signal.h>
 #include <sys/personality.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -13,6 +14,8 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <string>
 
 #ifndef SCHED_EXT
 #define SCHED_EXT 7
@@ -39,11 +42,27 @@ int pidfd_open_(pid_t pid) { return static_cast<int>(syscall(SYS_pidfd_open, pid
     CPU_SET(o.cpu, &set);
     if (sched_setaffinity(0, sizeof(set), &set)) fail("sched_setaffinity");
     if (!o.keep_aslr && personality(ADDR_NO_RANDOMIZE) == -1) fail("personality");
+    if (!o.allow_core) {
+        // With a piped core_pattern (apport) the helper still starts, but sees
+        // limit 0 and exits at once instead of spending ~50ms per crash.
+        rlimit rl{0, 0};
+        if (setrlimit(RLIMIT_CORE, &rl)) fail("setrlimit(RLIMIT_CORE)");
+    }
     sched_param sp{};
     if (sched_setscheduler(0, SCHED_EXT, &sp)) fail("sched_setscheduler(SCHED_EXT)");
     execvp(o.argv[0], o.argv);
     fail("exec");
     __builtin_unreachable();
+}
+
+// True while the kernel is writing the process's core dump: it has already
+// crashed, it is just not dead yet.
+bool core_dumping(pid_t pid) {
+    std::ifstream f("/proc/" + std::to_string(pid) + "/status");
+    std::string line;
+    while (std::getline(f, line))
+        if (line.rfind("CoreDumping:", 0) == 0) return line.find('1') != std::string::npos;
+    return false;
 }
 
 }  // namespace
@@ -78,7 +97,7 @@ RunResult run_target(const LaunchOptions &o, const std::function<void()> &on_tic
     using clock = std::chrono::steady_clock;
     auto deadline = clock::now() + std::chrono::duration<double>(o.timeout_s);
     int pfd = pidfd_open_(pid);
-    bool hung = false;
+    bool hung = false, extended = false;
     if (pfd >= 0) {
         pollfd p{pfd, POLLIN, 0};
         for (;;) {
@@ -87,6 +106,12 @@ RunResult run_target(const LaunchOptions &o, const std::function<void()> &on_tic
             if (r > 0) break;
             if (r < 0 && errno != EINTR) break;
             if (clock::now() >= deadline) {
+                // A crash whose core dump is still being written is not a hang.
+                if (core_dumping(pid) && !extended) {
+                    deadline = clock::now() + std::chrono::duration<double>(o.core_grace_s);
+                    extended = true;
+                    continue;
+                }
                 hung = true;
                 break;
             }

@@ -15,6 +15,8 @@ struct LaunchOptions {
     double timeout_s = 5.0;
     bool keep_aslr = false;
     int tick_ms = 5;
+    bool allow_core = false;     // default: RLIMIT_CORE=0 so crashes end fast
+    double core_grace_s = 10.0;  // extra wait if the timeout hits mid core dump
 };
 
 struct RunResult {

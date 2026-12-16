@@ -51,6 +51,7 @@ enum pct_prio_reason {
 enum pct_step_source {
 	PCT_STEP_SYSCALL = 0,	/* a target thread entered a syscall */
 	PCT_STEP_TIMER,		/* preemption timer fired while a target thread ran */
+	PCT_STEP_CREATE,	/* the running thread just created another thread */
 };
 
 /*
@@ -116,6 +117,7 @@ struct pct_stats {
 	u64 nr_steps;		/* PCT steps taken (syscall + timer, 2+ live threads) */
 	u64 nr_syscall_steps;
 	u64 nr_timer_steps;
+	u64 nr_create_steps;
 	u64 nr_change_points_hit;
 	u64 nr_starved;		/* starvation-guard demotions */
 	u64 nr_wakeup_preempts;	/* higher-priority wakeup preempted the runner */

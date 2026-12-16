@@ -63,6 +63,7 @@ struct Options {
     unsigned preempt_us = 20;   // 0 = no timer
     unsigned starve_ms = 20;
     bool stop_on_failure = false;
+    bool allow_core = false;
     char **cmd = nullptr;
 };
 
@@ -112,6 +113,7 @@ void usage(const char *prog) {
             "  --cpu N            CPU to pin the target to (default: last online CPU)\n"
             "  --slice-us N       time slice per dispatch in microseconds (default 5000)\n"
             "  --keep-aslr        do not disable address-space randomisation\n"
+            "  --allow-core       let crashes write core dumps (default: core limit 0)\n"
             "recording:\n"
             "  --trace-dir DIR    write flight-recorder traces here\n"
             "  --save WHICH       failures (default) | all | none\n"
@@ -173,6 +175,8 @@ bool parse_args(int argc, char **argv, Options &o) {
             o.verbose = true;
         } else if (a == "--stop-on-failure") {
             o.stop_on_failure = true;
+        } else if (a == "--allow-core") {
+            o.allow_core = true;
         } else {
             return false;
         }
@@ -338,7 +342,13 @@ int main(int argc, char **argv) {
 
     signal(SIGINT, SIG_IGN);  // Ctrl-C hits the target; we still detach cleanly
 
-    Session S{o, sched, sc, join_command(o.cmd), LaunchOptions{o.cmd, o.cpu, o.timeout_s, o.keep_aslr, 5}};
+    LaunchOptions lo;
+    lo.argv = o.cmd;
+    lo.cpu = o.cpu;
+    lo.timeout_s = o.timeout_s;
+    lo.keep_aslr = o.keep_aslr;
+    lo.allow_core = o.allow_core;
+    Session S{o, sched, sc, join_command(o.cmd), lo};
 
     // ---- calibration: estimate k, the number of steps in a run ----
     bool auto_k = o.depth >= 2 && o.k == 0;
@@ -365,7 +375,7 @@ int main(int argc, char **argv) {
     uint64_t first_failure_k = 0;
     uint64_t tot_switches = 0, tot_threads = 0, tot_events = 0, tot_steps = 0, tot_hits = 0;
     uint64_t tot_starved = 0, tot_wakeup_preempts = 0, tot_timer_steps = 0;
-    uint64_t tot_kept_prev = 0, tot_serial = 0;
+    uint64_t tot_kept_prev = 0, tot_serial = 0, tot_create_steps = 0;
     uint64_t wrong_cpu = 0, no_ctx = 0, dropped = 0, lost = 0;
     unsigned traces_saved = 0, done = 0;
     auto t0 = std::chrono::steady_clock::now();
@@ -400,6 +410,7 @@ int main(int argc, char **argv) {
         tot_wakeup_preempts += st.nr_wakeup_preempts;
         tot_kept_prev += st.nr_kept_prev;
         tot_serial += st.nr_serial_points;
+        tot_create_steps += st.nr_create_steps;
         wrong_cpu += st.nr_wrong_cpu;
         no_ctx += st.nr_no_ctx;
         dropped += st.nr_dropped;
@@ -471,7 +482,8 @@ int main(int argc, char **argv) {
                "(timer %.1f), change points hit %.2f\n",
                double(tot_threads) / done, double(tot_switches) / done, double(tot_events) / done,
                double(tot_steps) / done, double(tot_timer_steps) / done, double(tot_hits) / done);
-        printf("[pctsched] per run: single-thread points skipped %.1f\n", double(tot_serial) / done);
+        printf("[pctsched] per run: thread-creation steps %.1f, single-thread points skipped %.1f\n",
+               double(tot_create_steps) / done, double(tot_serial) / done);
         printf("[pctsched] totals: starvation demotions %" PRIu64 ", wakeup preemptions %" PRIu64
                ", runner kept at slice end %" PRIu64 "\n",
                tot_starved, tot_wakeup_preempts, tot_kept_prev);

@@ -14,8 +14,9 @@
  *  - Each thread gets a random priority from a seeded PRNG when it starts;
  *    the highest-priority runnable thread always runs (strict priority).
  *  - A *step* is a point where a change point may land: a target thread
- *    entering a syscall, or the preemption timer firing while a target thread
- *    runs, counted only while at least two target threads are alive. The
+ *    entering a syscall, creating a thread, or the preemption timer firing
+ *    while a target thread runs, counted only while at least two target
+ *    threads are alive. The
  *    timer fires at random sub-tick intervals, so steps also fall in pure
  *    userspace code between syscalls.
  *  - Userspace picks depth-1 change-point steps per run. When step number
@@ -187,6 +188,8 @@ static void take_step(s64 ltid, u32 source)
 
 	if (source == PCT_STEP_TIMER)
 		__sync_fetch_and_add(&stats.nr_timer_steps, 1);
+	else if (source == PCT_STEP_CREATE)
+		__sync_fetch_and_add(&stats.nr_create_steps, 1);
 	else
 		__sync_fetch_and_add(&stats.nr_syscall_steps, 1);
 
@@ -426,6 +429,17 @@ void BPF_STRUCT_OPS(pct_enable, struct task_struct *p)
 		prio += xorshift64(&stats.ctl.rng_prio) %
 			((1ULL << 31) - PCT_PRIO_INITIAL_MIN);
 	set_prio(ltid, prio, PCT_PRIO_R_INITIAL, stats.nr_steps);
+
+	/*
+	 * Thread creation is a step for the creator. pthread_create's clone()
+	 * syscall is entered while the new thread does not exist yet, so with
+	 * fewer than two live threads that syscall step is skipped; this is the
+	 * point where demoting the creator lets the new thread run first (the
+	 * classic use-before-initialisation order violation). ops.enable() runs
+	 * in the parent's context during fork.
+	 */
+	if (cfg.depth > 0 && stats.cur_ltid1 > 0 && stats.cur_ltid1 - 1 != ltid)
+		take_step(stats.cur_ltid1 - 1, PCT_STEP_CREATE);
 }
 
 void BPF_STRUCT_OPS(pct_disable, struct task_struct *p)

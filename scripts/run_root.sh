@@ -107,6 +107,11 @@ run() {  # run <label> <timeout-seconds> <command...>
                     --trace-dir "$TR/$prog-d$d" -- "$BENCH/$prog"
             done
         done
+        # Timer density: does firing 4-10x more often help tiny-window bugs?
+        for us in 5 2; do
+            run "1000x lost_update d=3 timer=${us}us" 900 "$PCT" --seed 1 --depth 3 --runs 1000 --timeout 1 \
+                --preempt-us $us --trace-dir "$TR/lost_update-d3-t$us" -- "$BENCH/lost_update"
+        done
         # Controls: must never fail. spin_wait checks the starvation guard.
         run "200x spin_wait d=3"       300 "$PCT" --seed 1 --depth 3 --runs 200 --timeout 1 -- "$BENCH/spin_wait"
         run "100x contended_mutex d=3" 600 "$PCT" --seed 1 --depth 3 --runs 100 --timeout 2 -- "$BENCH/contended_mutex"
