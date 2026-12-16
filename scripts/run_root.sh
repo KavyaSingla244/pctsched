@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Run the steps that need root, logging everything to logs/ so Claude can read
+# the results from inside the sandboxed session.
+#
+# Run from a normal system terminal (outside the Claude app):
+#   cd ~/scheduler_project && sudo scripts/run_root.sh smoke
+#
+# Only runs the project's own binaries from build/. It never installs or
+# configures anything.
+set -u
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TASK="${1:-smoke}"
+LOGDIR="$ROOT/logs"
+LOG="$LOGDIR/$(date +%Y%m%d-%H%M%S)-$TASK.log"
+mkdir -p "$LOGDIR"
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Needs root: sudo $0 $TASK" >&2
+    exit 1
+fi
+
+# Hand the logs back to the real user so the unprivileged session can read them.
+finish() {
+    ln -sf "$(basename "$LOG")" "$LOGDIR/latest.log"
+    if [ -n "${SUDO_USER:-}" ]; then
+        chown -h "$SUDO_USER:" "$LOGDIR" "$LOG" "$LOGDIR/latest.log" 2>/dev/null
+    fi
+    echo
+    echo "Log written to $LOG"
+}
+trap finish EXIT
+
+run() {  # run <label> <timeout-seconds> <command...>
+    local label="$1" t="$2"; shift 2
+    echo "===== $label: $* (timeout ${t}s)"
+    timeout --kill-after=5 "$t" "$@"
+    echo "===== $label: exit status $?"
+    echo "===== sched_ext state after: $(cat /sys/kernel/sched_ext/state)"
+    echo
+}
+
+{
+    echo "task=$TASK date=$(date -Is) kernel=$(uname -r) user=${SUDO_USER:-root}"
+    echo "sched_ext state before: $(cat /sys/kernel/sched_ext/state)"
+    echo
+
+    case "$TASK" in
+    smoke)
+        SMOKE="$ROOT/build/pct_smoke"
+        BENCH="$ROOT/build/bench"
+        run "true"        10 "$SMOKE" -- /bin/true
+        run "lost_update" 10 "$SMOKE" -- "$BENCH/lost_update"
+        run "toctou"      10 "$SMOKE" -- "$BENCH/toctou"
+        run "spin_wait"   10 "$SMOKE" -- "$BENCH/spin_wait"
+        # Many threads + forked children, all inherit SCHED_EXT.
+        run "stress-ng"   20 "$SMOKE" -- stress-ng --cpu 4 --pthread 4 --timeout 3s --quiet
+        ;;
+    *)
+        echo "unknown task '$TASK' (known: smoke)"
+        exit 2
+        ;;
+    esac
+
+    echo "recent sched_ext kernel messages:"
+    dmesg 2>/dev/null | grep -i 'sched_ext' | tail -20
+} 2>&1 | tee "$LOG"

@@ -1,0 +1,5 @@
+build/
+eval/results/*.tmp
+findings/
+logs/
+bpf/vmlinux.h

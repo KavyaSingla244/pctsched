@@ -1,0 +1,81 @@
+{
+  "meta": {
+    "kernel": "7.0.0-34-generic",
+    "cpus": 12,
+    "scheduler": "default (EEVDF)",
+    "timeout_s": 1.0,
+    "date": "2026-12-16 15:52:57"
+  },
+  "results": {
+    "lost_update": {
+      "ok": 1999,
+      "crash": 0,
+      "hang": 1,
+      "error": 0,
+      "runs": 2000,
+      "fail_rate": 0.0005,
+      "first_fail_run": 881,
+      "seconds": 4.29
+    },
+    "toctou": {
+      "ok": 2000,
+      "crash": 0,
+      "hang": 0,
+      "error": 0,
+      "runs": 2000,
+      "fail_rate": 0.0,
+      "first_fail_run": null,
+      "seconds": 3.25
+    },
+    "abba_deadlock": {
+      "ok": 2000,
+      "crash": 0,
+      "hang": 0,
+      "error": 0,
+      "runs": 2000,
+      "fail_rate": 0.0,
+      "first_fail_run": null,
+      "seconds": 3.31
+    },
+    "lost_wakeup": {
+      "ok": 1998,
+      "crash": 0,
+      "hang": 2,
+      "error": 0,
+      "runs": 2000,
+      "fail_rate": 0.001,
+      "first_fail_run": 468,
+      "seconds": 5.44
+    },
+    "order_violation": {
+      "ok": 2000,
+      "crash": 0,
+      "hang": 0,
+      "error": 0,
+      "runs": 2000,
+      "fail_rate": 0.0,
+      "first_fail_run": null,
+      "seconds": 3.26
+    },
+    "double_free": {
+      "ok": 2000,
+      "crash": 0,
+      "hang": 0,
+      "error": 0,
+      "runs": 2000,
+      "fail_rate": 0.0,
+      "first_fail_run": null,
+      "seconds": 3.3
+    },
+    "spin_wait": {
+      "ok": 2000,
+      "crash": 0,
+      "hang": 0,
+      "error": 0,
+      "runs": 2000,
+      "fail_rate": 0.0,
+      "first_fail_run": null,
+      "seconds": 3.23
+    }
+  }
+}

@@ -1,0 +1,76 @@
+cmake_minimum_required(VERSION 3.20)
+project(pctsched LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_STANDARD 11)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+option(PCT_BUILD_BPF "Build the BPF scheduler and loaders (needs clang + libbpf)" ON)
+
+# ---- Benchmarks: plain pthread programs, no BPF dependency ----
+add_subdirectory(bench/own_bugs)
+
+if(NOT PCT_BUILD_BPF)
+  return()
+endif()
+
+# ---- BPF toolchain ----
+find_program(CLANG clang REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LIBBPF REQUIRED IMPORTED_TARGET libbpf)
+
+execute_process(COMMAND uname -m OUTPUT_VARIABLE ARCH OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(ARCH STREQUAL "x86_64")
+  set(BPF_ARCH x86)
+elseif(ARCH STREQUAL "aarch64")
+  set(BPF_ARCH arm64)
+else()
+  set(BPF_ARCH ${ARCH})
+endif()
+
+# vmlinux.h is generated from the running kernel's BTF (not committed: it is
+# kernel-specific and 3+ MB). Delete it to regenerate after a kernel upgrade.
+set(VMLINUX_H ${CMAKE_SOURCE_DIR}/bpf/vmlinux.h)
+if(NOT EXISTS ${VMLINUX_H})
+  find_program(BPFTOOL bpftool PATHS /usr/sbin /usr/local/sbin REQUIRED)
+  message(STATUS "Generating bpf/vmlinux.h from /sys/kernel/btf/vmlinux")
+  execute_process(
+    COMMAND ${BPFTOOL} btf dump file /sys/kernel/btf/vmlinux format c
+    OUTPUT_FILE ${VMLINUX_H}
+    RESULT_VARIABLE rc)
+  if(NOT rc EQUAL 0)
+    file(REMOVE ${VMLINUX_H})
+    message(FATAL_ERROR "bpftool btf dump failed")
+  endif()
+endif()
+
+# bpf_object(<name>) compiles bpf/<name>.bpf.c into ${CMAKE_BINARY_DIR}/<name>.bpf.o
+function(bpf_object name)
+  set(src ${CMAKE_SOURCE_DIR}/bpf/${name}.bpf.c)
+  set(out ${CMAKE_BINARY_DIR}/${name}.bpf.o)
+  file(GLOB bpf_headers ${CMAKE_SOURCE_DIR}/bpf/*.h)
+  add_custom_command(
+    OUTPUT ${out}
+    # -fms-extensions: kernel 7.0 headers embed anonymous tagged structs
+    # (e.g. "struct aes_enckey;" as a member); without it clang drops them.
+    COMMAND ${CLANG} -g -O2 -Wall -fms-extensions -Wno-microsoft-anon-tag
+            -target bpf -D__TARGET_ARCH_${BPF_ARCH}
+            -I${CMAKE_SOURCE_DIR}/bpf ${LIBBPF_CFLAGS}
+            -c ${src} -o ${out}
+    DEPENDS ${src} ${bpf_headers}
+    COMMENT "BPF ${name}.bpf.c"
+    VERBATIM)
+  add_custom_target(${name}_bpf ALL DEPENDS ${out})
+endfunction()
+
+# ---- Phase 0 smoke test ----
+bpf_object(smoke)
+add_executable(pct_smoke src/smoke_main.cpp)
+add_dependencies(pct_smoke smoke_bpf)
+target_link_libraries(pct_smoke PRIVATE PkgConfig::LIBBPF)
+target_compile_definitions(pct_smoke PRIVATE
+  SMOKE_BPF_OBJ="${CMAKE_BINARY_DIR}/smoke.bpf.o")
+target_compile_options(pct_smoke PRIVATE -Wall -Wextra)
