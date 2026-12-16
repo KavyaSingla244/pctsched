@@ -16,7 +16,7 @@ enum class Outcome : int32_t { Ok = 0, Crash, Hang, Error, SetupFailed };
 const char *outcome_name(Outcome o);
 
 inline constexpr char kTraceMagic[8] = {'P', 'C', 'T', 'T', 'R', 'A', 'C', 'E'};
-inline constexpr uint32_t kTraceVersion = 1;
+inline constexpr uint32_t kTraceVersion = 2;
 inline constexpr size_t kCommandLen = 1024;
 
 struct TraceHeader {
@@ -27,13 +27,23 @@ struct TraceHeader {
     uint64_t nr_dropped;     // ring buffer overflows: trace incomplete if > 0
     uint64_t nr_threads;
     uint64_t slice_ns;
-    uint64_t seed;           // 0 until Phase 3 adds randomness
+    uint64_t seed;           // this run's seed: replays its priorities and change points
     uint32_t target_cpu;
     uint32_t run_index;      // 1-based run number within the session
     int32_t outcome;         // pct::Outcome
     int32_t outcome_code;    // signal number or exit code
     int64_t start_unix_ns;   // wall clock at run start
     char command[kCommandLen];  // argv joined with spaces, NUL-terminated
+    // ---- v2: PCT parameters ----
+    uint64_t session_seed;
+    uint32_t depth;          // 0 = FIFO
+    uint32_t nr_change_points;
+    uint64_t k;              // step-count estimate change points were drawn from
+    uint64_t change_points[PCT_MAX_CHANGE_POINTS];
+    uint64_t preempt_ns;     // mean preemption-timer interval (0 = off)
+    uint64_t starve_ns;
+    uint64_t nr_steps;       // steps actually taken this run
+    uint64_t nr_change_points_hit;
 };
 
 struct Trace {
@@ -43,6 +53,7 @@ struct Trace {
 
 const char *event_type_name(uint16_t type);
 const char *futex_op_name(uint64_t op);
+const char *prio_reason_name(uint32_t reason);
 
 bool write_trace(const std::string &path, const TraceHeader &hdr,
                  const std::vector<pct_event> &events, std::string *err);

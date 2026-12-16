@@ -85,8 +85,34 @@ run() {  # run <label> <timeout-seconds> <command...>
         run "300x lost_wakeup traced" 400 "$PCT" --runs 300 --timeout 1 --trace-dir "$TR/lost_wakeup" -- "$BENCH/lost_wakeup"
         run "300x contended_mutex traced" 400 "$PCT" --runs 300 --timeout 2 --trace-dir "$TR/contended_300" -- "$BENCH/contended_mutex"
         ;;
+    phase3)
+        PCT="$ROOT/build/pctsched"
+        BENCH="$ROOT/build/bench"
+        TR="$LOGDIR/traces-phase3"
+        rm -rf "$TR"
+        mkdir -p "$TR"
+        # One verbose run: priorities, steps and change points in the thread table.
+        run "single lost_update d=3" 15 "$PCT" --seed 1 --depth 3 -- "$BENCH/lost_update"
+        # Bug-finding rates: depth 1 = random priorities only (ablation), 2 and 3 = PCT.
+        for prog in lost_update toctou order_violation double_free; do
+            for d in 1 2 3; do
+                run "500x $prog d=$d" 900 "$PCT" --seed 1 --depth $d --runs 500 --timeout 1 \
+                    --trace-dir "$TR/$prog-d$d" -- "$BENCH/$prog"
+            done
+        done
+        # Hang-type bugs: shorter timeout, fewer runs (every hang costs the timeout).
+        for prog in abba_deadlock lost_wakeup; do
+            for d in 1 2 3; do
+                run "200x $prog d=$d" 900 "$PCT" --seed 1 --depth $d --runs 200 --timeout 0.5 \
+                    --trace-dir "$TR/$prog-d$d" -- "$BENCH/$prog"
+            done
+        done
+        # Controls: must never fail. spin_wait checks the starvation guard.
+        run "200x spin_wait d=3"       300 "$PCT" --seed 1 --depth 3 --runs 200 --timeout 1 -- "$BENCH/spin_wait"
+        run "100x contended_mutex d=3" 600 "$PCT" --seed 1 --depth 3 --runs 100 --timeout 2 -- "$BENCH/contended_mutex"
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3)"
         exit 2
         ;;
     esac

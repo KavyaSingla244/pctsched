@@ -28,7 +28,17 @@ const char *event_type_name(uint16_t type) {
     case PCT_EV_BLOCK: return "BLOCK";
     case PCT_EV_FUTEX_ENTER: return "FUTEX_ENTER";
     case PCT_EV_FUTEX_EXIT: return "FUTEX_EXIT";
+    case PCT_EV_PRIO: return "PRIO";
     default: return "UNKNOWN";
+    }
+}
+
+const char *prio_reason_name(uint32_t reason) {
+    switch (reason) {
+    case PCT_PRIO_R_INITIAL: return "initial";
+    case PCT_PRIO_R_CHANGE_POINT: return "change point";
+    case PCT_PRIO_R_STARVED: return "starvation guard";
+    default: return "?";
     }
 }
 

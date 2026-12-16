@@ -55,6 +55,11 @@ std::string describe_args(const pct_event &e) {
     case PCT_EV_FUTEX_EXIT:
         snprintf(buf, sizeof(buf), "ret=%" PRId64, static_cast<int64_t>(e.arg0));
         return buf;
+    case PCT_EV_PRIO:
+        snprintf(buf, sizeof(buf), "prio=%" PRIu64 " (%s, step %" PRIu64 ")", uint64_t{e.arg0},
+                 prio_reason_name(PCT_PRIO_ARG_REASON(e.arg1)),
+                 uint64_t{PCT_PRIO_ARG_STEP(e.arg1)});
+        return buf;
     case PCT_EV_WAKEUP:
     case PCT_EV_BLOCK:
         snprintf(buf, sizeof(buf), "flags=0x%" PRIx64, uint64_t{e.arg0});
@@ -70,10 +75,20 @@ void print_header(const Trace &t) {
     printf("run:       %u   outcome: %s", h.run_index, outcome_name(static_cast<Outcome>(h.outcome)));
     if (static_cast<Outcome>(h.outcome) == Outcome::Crash) printf(" (%s)", strsignal(h.outcome_code));
     if (static_cast<Outcome>(h.outcome) == Outcome::Error) printf(" (exit %d)", h.outcome_code);
-    printf("\ncpu:       %u   slice: %" PRIu64 "us   seed: %" PRIu64 "\n", h.target_cpu,
+    printf("\ncpu:       %u   slice: %" PRIu64 "us   run seed: 0x%016" PRIx64 "\n", h.target_cpu,
            h.slice_ns / 1000, h.seed);
     printf("threads:   %" PRIu64 "   events: %" PRIu64 "   dropped: %" PRIu64 "%s\n", h.nr_threads,
            h.nr_events, h.nr_dropped, h.nr_dropped ? "  (INCOMPLETE: not replayable)" : "");
+    if (h.depth == 0) {
+        printf("mode:      FIFO (no exploration)\n");
+    } else {
+        printf("pct:       depth %u   k %" PRIu64 "   change points [", h.depth, h.k);
+        for (uint32_t i = 0; i < h.nr_change_points && i < PCT_MAX_CHANGE_POINTS; i++)
+            printf("%s%" PRIu64, i ? "," : "", h.change_points[i]);
+        printf("]   hit %" PRIu64 "   steps %" PRIu64 "\n", h.nr_change_points_hit, h.nr_steps);
+        printf("timer:     %" PRIu64 "us mean   starve guard: %" PRIu64 "ms   session seed: 0x%016" PRIx64 "\n",
+               h.preempt_ns / 1000, h.starve_ns / 1'000'000, h.session_seed);
+    }
     if (!t.events.empty())
         printf("duration:  %.1fus\n", rel_us(t, t.events.back().ts_ns));
 }
@@ -132,9 +147,14 @@ int cmd_schedule(const Trace &t) {
                 turns[it->second] += e.arg0 ? "p" : "b";
                 open.erase(it);
             }
+        } else if (e.type == PCT_EV_PRIO && PCT_PRIO_ARG_REASON(e.arg1) != PCT_PRIO_R_INITIAL) {
+            auto it = open.find(e.ltid);
+            if (it != open.end())
+                turns[it->second] += PCT_PRIO_ARG_REASON(e.arg1) == PCT_PRIO_R_CHANGE_POINT ? "*" : "!";
         }
     }
-    printf("# %zu turns; each is <ltid><how it ended>: p = preempted, b = blocked/yielded/exited\n",
+    printf("# %zu turns; each is <ltid><marks><how it ended>: * = change point, ! = starvation "
+           "demotion,\n#   p = preempted, b = blocked/yielded/exited\n",
            turns.size());
     for (size_t i = 0; i < turns.size(); i++)
         printf("%s%s", turns[i].c_str(), (i + 1) % 20 == 0 || i + 1 == turns.size() ? "\n" : " ");
@@ -273,6 +293,14 @@ int cmd_perfetto(const Trace &t, const std::string &out_path) {
             case PCT_EV_FUTEX_EXIT:
                 instant(e, "futex return", describe_args(e));
                 break;
+            case PCT_EV_PRIO: {
+                uint32_t why = PCT_PRIO_ARG_REASON(e.arg1);
+                const char *name = why == PCT_PRIO_R_CHANGE_POINT ? "CHANGE POINT"
+                                   : why == PCT_PRIO_R_STARVED    ? "starvation demotion"
+                                                                  : "initial priority";
+                instant(e, name, describe_args(e));
+                break;
+            }
             default:
                 break;
             }

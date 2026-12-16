@@ -38,6 +38,7 @@ int main(int argc, char **argv) {
     add(PCT_EV_RUNNING, 0);
     add(PCT_EV_CREATE, 1, 1000);
     add(PCT_EV_WAKEUP, 1);
+    add(PCT_EV_PRIO, 0, 1, PCT_PRIO_ARG(PCT_PRIO_R_CHANGE_POINT, 5));
     add(PCT_EV_STOPPING, 0, 1);  // preempted
     add(PCT_EV_RUNNING, 1);
     add(PCT_EV_FUTEX_ENTER, 1, 0x7fff0000, 128 /* WAIT|PRIVATE */);
@@ -61,6 +62,12 @@ int main(int argc, char **argv) {
     h.outcome = static_cast<int32_t>(Outcome::Crash);
     h.outcome_code = 6;
     snprintf(h.command, sizeof(h.command), "%s", "./synthetic \"quoted\" arg");
+    h.depth = 2;
+    h.k = 40;
+    h.nr_change_points = 1;
+    h.change_points[0] = 5;
+    h.nr_change_points_hit = 1;
+    h.seed = 0xabcdef;
 
     std::string err;
     CHECK(write_trace(path, h, ev, &err));
@@ -69,6 +76,7 @@ int main(int argc, char **argv) {
     CHECK(t.hdr.version == kTraceVersion);
     CHECK(t.hdr.nr_events == ev.size());
     CHECK(t.hdr.run_index == 7);
+    CHECK(t.hdr.depth == 2 && t.hdr.k == 40 && t.hdr.change_points[0] == 5);
     CHECK(std::string(t.hdr.command) == h.command);
     CHECK(t.events.size() == ev.size());
     CHECK(memcmp(t.events.data(), ev.data(), ev.size() * sizeof(pct_event)) == 0);

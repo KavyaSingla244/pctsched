@@ -1,19 +1,33 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * pctsched: single-CPU pinned scheduler with a flight recorder.
+ * pctsched: single-CPU PCT-style scheduler with a flight recorder.
  *
  * Phase 1: every SCHED_EXT task (only the target program, thanks to
  * partial-switch mode) runs on one CPU, cfg.target_cpu, so at most one target
  * thread runs at a time and this scheduler alone decides which. Each thread
- * gets a logical thread ID (ltid) in the order it enters SCHED_EXT, which,
- * unlike the kernel TID, is the same across runs when the schedule is.
+ * gets a logical thread ID (ltid) in the order it enters SCHED_EXT.
  *
- * Phase 2: every scheduling decision and every futex() call of a target thread
- * is streamed to userspace through a BPF ring buffer, in one total order
- * (`seq`). Records are submitted without wakeups; the supervisor polls on
- * another CPU so tracing never wakes anything on the target CPU.
+ * Phase 2: every scheduling decision and futex() call of a target thread is
+ * streamed to userspace through a ring buffer, in one total order (`seq`).
  *
- * Phase 3 replaces the FIFO queue with PCT priorities.
+ * Phase 3 (PCT, Burckhardt et al. ASPLOS'10, adapted):
+ *  - Each thread gets a random priority from a seeded PRNG when it starts;
+ *    the highest-priority runnable thread always runs (strict priority).
+ *  - A *step* is a point where a change point may land: a target thread
+ *    entering a syscall, or the preemption timer firing while a target thread
+ *    runs, counted only while at least two target threads are alive. The
+ *    timer fires at random sub-tick intervals, so steps also fall in pure
+ *    userspace code between syscalls.
+ *  - Userspace picks depth-1 change-point steps per run. When step number
+ *    change_points[i] is reached, the running thread drops to priority
+ *    depth-1-i (below every initial priority) and is preempted.
+ *  - Starvation guard: a thread that has run for starve_ns while others wait
+ *    is demoted to the lowest priority, so busy-wait loops cannot livelock
+ *    the CPU (and the sched_ext watchdog never fires).
+ *
+ * Deviation from textbook PCT: steps are syscalls and timer ticks, not
+ * individual instructions, and the timer is wall-clock based, so the
+ * probabilistic bound holds over this coarser step model only.
  */
 #include "scx_common.h"
 #include "pct_shared.h"
@@ -21,6 +35,8 @@
 char _license[] SEC("license") = "GPL";
 
 #define PCT_DSQ 0
+#define SCHED_EXT_POLICY 7
+#define CLOCK_MONOTONIC 1
 
 #if defined(__TARGET_ARCH_x86)
 #define SYS_FUTEX_NR 202
@@ -30,13 +46,16 @@ char _license[] SEC("license") = "GPL";
 
 const volatile struct pct_config cfg = {
 	.target_cpu = 0,
+	.depth = 0,
 	.slice_ns = 5ULL * 1000 * 1000,
+	.preempt_ns = 0,
+	.starve_ns = 20ULL * 1000 * 1000,
 };
 
 struct pct_stats stats;	/* zero-initialised, so it lands in .bss */
 
 struct task_ctx {
-	s64 ltid;		/* -1 until the task enters SCHED_EXT */
+	s64 ltid;		/* -1 unless the task is a live target thread */
 	u64 run_start_ns;
 };
 
@@ -60,7 +79,31 @@ struct {
 	__uint(max_entries, PCT_RINGBUF_DEFAULT_MB * 1024 * 1024);
 } events SEC(".maps");
 
+struct timer_elem {
+	struct bpf_timer timer;
+};
+
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(max_entries, 1);
+	__type(key, u32);
+	__type(value, struct timer_elem);
+} preempt_timer SEC(".maps");
+
 /* ---- helpers ---- */
+
+static __always_inline u64 xorshift64(u64 *state)
+{
+	u64 x = *state;
+
+	if (!x)
+		x = 0x9E3779B97F4A7C15ULL;
+	x ^= x << 13;
+	x ^= x >> 7;
+	x ^= x << 17;
+	*state = x;
+	return x;
+}
 
 static __always_inline void emit(u16 type, s64 ltid, s32 tid, u64 arg0, u64 arg1)
 {
@@ -92,14 +135,74 @@ static struct task_ctx *lookup_ctx(struct task_struct *p)
 	return tctx;
 }
 
-static struct pct_thread_info *lookup_info(struct task_ctx *tctx)
+static struct pct_thread_info *info_of(s64 ltid)
 {
 	u32 key;
 
-	if (tctx->ltid < 0 || tctx->ltid >= PCT_MAX_THREADS)
+	if (ltid < 0 || ltid >= PCT_MAX_THREADS)
 		return NULL;
-	key = tctx->ltid;
+	key = ltid;
 	return bpf_map_lookup_elem(&thread_info, &key);
+}
+
+static u64 prio_of(s64 ltid)
+{
+	struct pct_thread_info *info = info_of(ltid);
+
+	return info ? info->prio : PCT_PRIO_INITIAL_MIN;
+}
+
+static void set_prio(s64 ltid, u64 prio, u32 reason, u64 step)
+{
+	struct pct_thread_info *info = info_of(ltid);
+
+	if (!info)
+		return;
+	info->prio = prio;
+	emit(PCT_EV_PRIO, ltid, info->tid, prio, PCT_PRIO_ARG(reason, step));
+}
+
+/*
+ * Count one PCT step for thread `ltid` and apply a change point if this step
+ * is one. Called from the syscall tracepoint (on the target CPU) and from the
+ * preemption timer (any CPU), hence the atomic step counter.
+ */
+static void take_step(s64 ltid, u32 source)
+{
+	u32 n = stats.ctl.nr_change_points;
+	u64 step;
+	int i;
+
+	/*
+	 * While only one target thread is alive (exec, dynamic loading, setup
+	 * before the first pthread_create), no priority change can produce a
+	 * different interleaving, so those points are not steps. Without this,
+	 * most change points land in program startup.
+	 */
+	if (stats.nr_live < 2) {
+		__sync_fetch_and_add(&stats.nr_serial_points, 1);
+		return;
+	}
+	step = __sync_fetch_and_add(&stats.nr_steps, 1) + 1;
+
+	if (source == PCT_STEP_TIMER)
+		__sync_fetch_and_add(&stats.nr_timer_steps, 1);
+	else
+		__sync_fetch_and_add(&stats.nr_syscall_steps, 1);
+
+	if (cfg.depth < 2)
+		return;
+	for (i = 0; i < PCT_MAX_CHANGE_POINTS; i++) {
+		if (i >= n)
+			break;
+		if (stats.ctl.change_points[i] != step)
+			continue;
+		/* i-th change point: drop below everything set before it. */
+		set_prio(ltid, cfg.depth - 1 - i, PCT_PRIO_R_CHANGE_POINT, step);
+		__sync_fetch_and_add(&stats.nr_change_points_hit, 1);
+		scx_bpf_kick_cpu(cfg.target_cpu, SCX_KICK_PREEMPT);
+		break;
+	}
 }
 
 /* ---- scheduling ---- */
@@ -113,16 +216,68 @@ s32 BPF_STRUCT_OPS(pct_select_cpu, struct task_struct *p, s32 prev_cpu,
 
 void BPF_STRUCT_OPS(pct_enqueue, struct task_struct *p, u64 enq_flags)
 {
+	struct task_ctx *tctx = lookup_ctx(p);
+	s64 ltid = tctx ? tctx->ltid : -1;
+	s64 cur = stats.cur_ltid1 - 1;
+	u64 vtime, prio;
+
 	__sync_fetch_and_add(&stats.nr_enqueued, 1);
-	scx_bpf_dsq_insert(p, PCT_DSQ, cfg.slice_ns, enq_flags);
-	/* Wake the target CPU if it is idle so it runs ops.dispatch(). */
-	scx_bpf_kick_cpu(cfg.target_cpu, SCX_KICK_IDLE);
+
+	if (cfg.depth == 0) {
+		/* FIFO: order of enqueueing. */
+		vtime = __sync_fetch_and_add(&stats.fifo_seq, 1);
+		scx_bpf_dsq_insert_vtime(p, PCT_DSQ, cfg.slice_ns, vtime, enq_flags);
+		scx_bpf_kick_cpu(cfg.target_cpu, SCX_KICK_IDLE);
+		return;
+	}
+
+	/* Lower vtime dispatches first, so invert the priority. */
+	prio = prio_of(ltid);
+	vtime = (1ULL << 32) - prio;
+	scx_bpf_dsq_insert_vtime(p, PCT_DSQ, cfg.slice_ns, vtime, enq_flags);
+
+	/* Strict priority: a higher-priority wakeup preempts the runner. */
+	if (cur >= 0 && cur != ltid && prio > prio_of(cur)) {
+		__sync_fetch_and_add(&stats.nr_wakeup_preempts, 1);
+		scx_bpf_kick_cpu(cfg.target_cpu, SCX_KICK_PREEMPT);
+	} else {
+		scx_bpf_kick_cpu(cfg.target_cpu, SCX_KICK_IDLE);
+	}
 }
 
 void BPF_STRUCT_OPS(pct_dispatch, s32 cpu, struct task_struct *prev)
 {
+	struct task_ctx *pctx, *hctx;
+	struct task_struct *head;
+
 	if (cpu != cfg.target_cpu)
 		return;
+
+	/*
+	 * Strict priority. ops.dispatch() also runs when the current thread's
+	 * slice runs out while it is still runnable; it is not in the DSQ then,
+	 * so moving the DSQ head would hand the CPU to a *lower*-priority thread.
+	 * Keep prev instead unless the head outranks it. Equal priorities
+	 * (starved threads) take turns, so the head wins ties.
+	 */
+	if (cfg.depth > 0 && prev && (prev->scx.flags & SCX_TASK_QUEUED)) {
+		pctx = bpf_task_storage_get(&task_ctxs, prev, 0, 0);
+		head = scx_bpf_dsq_peek(PCT_DSQ);
+		if (pctx && pctx->ltid >= 0) {
+			s64 hl = -1;
+
+			if (head) {
+				hctx = bpf_task_storage_get(&task_ctxs, head, 0, 0);
+				hl = hctx ? hctx->ltid : -1;
+			}
+			if (!head || prio_of(pctx->ltid) > prio_of(hl)) {
+				scx_bpf_task_set_slice(prev, cfg.slice_ns);
+				__sync_fetch_and_add(&stats.nr_kept_prev, 1);
+				return;
+			}
+		}
+	}
+
 	if (scx_bpf_dsq_move_to_local(PCT_DSQ))
 		__sync_fetch_and_add(&stats.nr_dispatched, 1);
 }
@@ -148,6 +303,7 @@ void BPF_STRUCT_OPS(pct_running, struct task_struct *p)
 	if (!tctx)
 		return;
 	tctx->run_start_ns = bpf_ktime_get_ns();
+	stats.cur_ltid1 = tctx->ltid + 1;
 	emit(PCT_EV_RUNNING, tctx->ltid, p->pid, 0, 0);
 
 	/* Single CPU: only one target thread runs at a time, no race here. */
@@ -157,7 +313,7 @@ void BPF_STRUCT_OPS(pct_running, struct task_struct *p)
 		stats.last_ltid1 = tctx->ltid + 1;
 	}
 
-	info = lookup_info(tctx);
+	info = info_of(tctx->ltid);
 	if (info)
 		info->nr_runs++;
 }
@@ -170,9 +326,11 @@ void BPF_STRUCT_OPS(pct_stopping, struct task_struct *p, bool runnable)
 	tctx = lookup_ctx(p);
 	if (!tctx)
 		return;
+	if (stats.cur_ltid1 == tctx->ltid + 1)
+		stats.cur_ltid1 = 0;
 	emit(PCT_EV_STOPPING, tctx->ltid, p->pid, runnable, 0);
 
-	info = lookup_info(tctx);
+	info = info_of(tctx->ltid);
 	if (!info)
 		return;
 	if (tctx->run_start_ns)
@@ -187,6 +345,32 @@ void BPF_STRUCT_OPS(pct_quiescent, struct task_struct *p, u64 deq_flags)
 
 	if (tctx)
 		emit(PCT_EV_BLOCK, tctx->ltid, p->pid, deq_flags, 0);
+}
+
+/*
+ * Starvation guard. Strict priorities on one CPU livelock if a high-priority
+ * thread busy-waits for a lower one. Once a thread has held the CPU for
+ * starve_ns while others are queued, drop it to the lowest priority (threads
+ * already there round-robin) and end its slice.
+ */
+void BPF_STRUCT_OPS(pct_tick, struct task_struct *p)
+{
+	struct task_ctx *tctx;
+
+	if (cfg.depth == 0 || !cfg.starve_ns)
+		return;
+	tctx = lookup_ctx(p);
+	if (!tctx || !tctx->run_start_ns)
+		return;
+	if (bpf_ktime_get_ns() - tctx->run_start_ns < cfg.starve_ns)
+		return;
+	if (scx_bpf_dsq_nr_queued(PCT_DSQ) <= 0)
+		return;
+	if (prio_of(tctx->ltid) != PCT_PRIO_STARVED) {
+		set_prio(tctx->ltid, PCT_PRIO_STARVED, PCT_PRIO_R_STARVED, stats.nr_steps);
+		__sync_fetch_and_add(&stats.nr_starved, 1);
+	}
+	scx_bpf_task_set_slice(p, 0);
 }
 
 /* ---- task lifecycle ---- */
@@ -214,38 +398,83 @@ void BPF_STRUCT_OPS(pct_enable, struct task_struct *p)
 {
 	struct pct_thread_info *info;
 	struct task_ctx *tctx;
-	u64 ltid;
+	u64 ltid, prio;
 
 	tctx = lookup_ctx(p);
 	if (!tctx)
 		return;
 	ltid = __sync_fetch_and_add(&stats.nr_threads, 1);
+	__sync_fetch_and_add(&stats.nr_live, 1);
 	tctx->ltid = ltid;
 	tctx->run_start_ns = 0;
 	emit(PCT_EV_CREATE, ltid, p->pid, p->tgid, 0);
 
-	info = lookup_info(tctx);
+	info = info_of(ltid);
 	if (!info) {
 		__sync_fetch_and_add(&stats.nr_untracked, 1);
 		return;
 	}
 	info->tid = p->pid;
 	info->tgid = p->tgid;
+
+	/*
+	 * Threads start in a fixed order on one CPU, so drawing from the seeded
+	 * PRNG here gives the same priorities for the same seed.
+	 */
+	prio = PCT_PRIO_INITIAL_MIN;
+	if (cfg.depth > 0)
+		prio += xorshift64(&stats.ctl.rng_prio) %
+			((1ULL << 31) - PCT_PRIO_INITIAL_MIN);
+	set_prio(ltid, prio, PCT_PRIO_R_INITIAL, stats.nr_steps);
 }
 
 void BPF_STRUCT_OPS(pct_disable, struct task_struct *p)
 {
 	struct task_ctx *tctx = lookup_ctx(p);
 
-	if (tctx) {
+	if (tctx && tctx->ltid >= 0) {
+		__sync_fetch_and_sub(&stats.nr_live, 1);
 		emit(PCT_EV_EXIT, tctx->ltid, p->pid, 0, 0);
+		if (stats.cur_ltid1 == tctx->ltid + 1)
+			stats.cur_ltid1 = 0;
 		tctx->ltid = -1;
 	}
 }
 
+/* ---- preemption timer: sub-tick step points ---- */
+
+static int preempt_timer_cb(void *map, int *key, struct bpf_timer *timer)
+{
+	s64 cur = stats.cur_ltid1;
+	u64 next;
+
+	if (cur > 0)
+		take_step(cur - 1, PCT_STEP_TIMER);
+
+	/* Uniform in [mean/2, 3*mean/2]. */
+	next = cfg.preempt_ns / 2 + xorshift64(&stats.ctl.rng_timer) % (cfg.preempt_ns + 1);
+	bpf_timer_start(timer, next, 0);
+	return 0;
+}
+
 s32 BPF_STRUCT_OPS_SLEEPABLE(pct_init)
 {
-	return scx_bpf_create_dsq(PCT_DSQ, -1);
+	struct timer_elem *te;
+	u32 key = 0;
+	s32 ret;
+
+	ret = scx_bpf_create_dsq(PCT_DSQ, -1);
+	if (ret)
+		return ret;
+	if (!cfg.preempt_ns)
+		return 0;
+
+	te = bpf_map_lookup_elem(&preempt_timer, &key);
+	if (!te)
+		return -2; /* -ENOENT */
+	bpf_timer_init(&te->timer, &preempt_timer, CLOCK_MONOTONIC);
+	bpf_timer_set_callback(&te->timer, preempt_timer_cb);
+	return bpf_timer_start(&te->timer, cfg.preempt_ns, 0);
 }
 
 void BPF_STRUCT_OPS(pct_exit, struct scx_exit_info *ei)
@@ -258,19 +487,22 @@ void BPF_STRUCT_OPS(pct_exit, struct scx_exit_info *ei)
 				  BPF_CORE_READ(ei, msg));
 }
 
-/* ---- futex tracing (synchronisation boundaries) ---- */
+/* ---- syscall tracing: futex events and syscall step points ---- */
 
 /*
  * Raw syscall tracepoints fire for every syscall on the machine, so filter on
- * the syscall number first (cheap) and only then look up task storage. Only
- * *contended* lock operations reach futex(): an uncontended pthread mutex is
- * a pure userspace atomic and is invisible here.
+ * the scheduling policy first (a plain field read) and only then look up task
+ * storage. Only *contended* lock operations reach futex(): an uncontended
+ * pthread mutex is a pure userspace atomic and is invisible here.
  */
 static __always_inline struct task_ctx *current_target(void)
 {
 	struct task_struct *cur = bpf_get_current_task_btf();
-	struct task_ctx *tctx = bpf_task_storage_get(&task_ctxs, cur, 0, 0);
+	struct task_ctx *tctx;
 
+	if (cur->policy != SCHED_EXT_POLICY)
+		return NULL;
+	tctx = bpf_task_storage_get(&task_ctxs, cur, 0, 0);
 	if (!tctx || tctx->ltid < 0)
 		return NULL;
 	return tctx;
@@ -279,15 +511,16 @@ static __always_inline struct task_ctx *current_target(void)
 SEC("tp_btf/sys_enter")
 int BPF_PROG(on_sys_enter, struct pt_regs *regs, long id)
 {
-	struct task_ctx *tctx;
+	struct task_ctx *tctx = current_target();
+	s32 tid;
 
-	if (id != SYS_FUTEX_NR)
-		return 0;
-	tctx = current_target();
 	if (!tctx)
 		return 0;
-	emit(PCT_EV_FUTEX_ENTER, tctx->ltid, bpf_get_current_pid_tgid() & 0xffffffff,
-	     BPF_CORE_READ(regs, di), BPF_CORE_READ(regs, si));
+	tid = bpf_get_current_pid_tgid() & 0xffffffff;
+	if (id == SYS_FUTEX_NR)
+		emit(PCT_EV_FUTEX_ENTER, tctx->ltid, tid,
+		     BPF_CORE_READ(regs, di), BPF_CORE_READ(regs, si));
+	take_step(tctx->ltid, PCT_STEP_SYSCALL);
 	return 0;
 }
 
@@ -315,6 +548,7 @@ struct sched_ext_ops pct_ops = {
 	.running	= (void *)pct_running,
 	.stopping	= (void *)pct_stopping,
 	.quiescent	= (void *)pct_quiescent,
+	.tick		= (void *)pct_tick,
 	.init_task	= (void *)pct_init_task,
 	.enable		= (void *)pct_enable,
 	.disable	= (void *)pct_disable,

@@ -51,6 +51,9 @@ bool Scheduler::load(const SchedulerConfig &c) {
     pct_config cfg{};
     cfg.target_cpu = static_cast<u32>(c.target_cpu);
     cfg.slice_ns = c.slice_ns;
+    cfg.depth = c.depth;
+    cfg.preempt_ns = c.preempt_ns;
+    cfg.starve_ns = c.starve_ns;
     memcpy(ro.data(), &cfg, sizeof(cfg));
     if (int err = bpf_map__set_initial_value(rodata_, ro.data(), ro.size())) {
         fprintf(stderr, "error: set .rodata: %s\n", strerror(-err));
@@ -124,8 +127,9 @@ std::vector<pct_thread_info> Scheduler::threads(uint64_t n) {
     return out;
 }
 
-bool Scheduler::reset(uint64_t nr_threads) {
+bool Scheduler::reset(uint64_t nr_threads, const pct_run_ctl &ctl) {
     std::vector<char> zero(bss_buf_.size(), 0);
+    reinterpret_cast<pct_stats *>(zero.data())->ctl = ctl;
     const u32 key = 0;
     if (bpf_map__update_elem(bss_, &key, sizeof(key), zero.data(), zero.size(), 0)) return false;
     pct_thread_info ti{};

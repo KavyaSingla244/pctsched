@@ -20,6 +20,9 @@ struct SchedulerConfig {
     int target_cpu = 0;
     uint64_t slice_ns = 5'000'000;
     unsigned ringbuf_mb = PCT_RINGBUF_DEFAULT_MB;  // power of two
+    uint32_t depth = 0;            // 0 = FIFO
+    uint64_t preempt_ns = 0;       // mean preemption-timer interval, 0 = off
+    uint64_t starve_ns = 20'000'000;
 };
 
 class Scheduler {
@@ -36,8 +39,9 @@ public:
     // Snapshot of the .bss stats (map lookup syscall). nullptr on error.
     const pct_stats *stats();
     std::vector<pct_thread_info> threads(uint64_t n);
-    // Zero per-run state. Only safe when no target task is alive.
-    bool reset(uint64_t nr_threads);
+    // Zero per-run counters and install this run's inputs (seeds, change
+    // points). Only safe when no target task is alive.
+    bool reset(uint64_t nr_threads, const pct_run_ctl &ctl);
 
     // Move everything currently in the ring buffer into `events_`.
     int drain();
