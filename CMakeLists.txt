@@ -74,3 +74,12 @@ target_link_libraries(pct_smoke PRIVATE PkgConfig::LIBBPF)
 target_compile_definitions(pct_smoke PRIVATE
   SMOKE_BPF_OBJ="${CMAKE_BINARY_DIR}/smoke.bpf.o")
 target_compile_options(pct_smoke PRIVATE -Wall -Wextra)
+
+# ---- Phase 1+: pctsched ----
+bpf_object(pct)
+add_executable(pctsched src/pctsched.cpp)
+add_dependencies(pctsched pct_bpf)
+target_link_libraries(pctsched PRIVATE PkgConfig::LIBBPF)
+target_compile_definitions(pctsched PRIVATE
+  PCT_BPF_OBJ="${CMAKE_BINARY_DIR}/pct.bpf.o")
+target_compile_options(pctsched PRIVATE -Wall -Wextra)

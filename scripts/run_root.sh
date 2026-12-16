@@ -56,8 +56,22 @@ run() {  # run <label> <timeout-seconds> <command...>
         # Many threads + forked children, all inherit SCHED_EXT.
         run "stress-ng"   20 "$SMOKE" -- stress-ng --cpu 4 --pthread 4 --timeout 3s --quiet
         ;;
+    phase1)
+        PCT="$ROOT/build/pctsched"
+        BENCH="$ROOT/build/bench"
+        # One run with the per-thread table: logical IDs, pinning, preemptions.
+        run "single lost_update" 15 "$PCT" -- "$BENCH/lost_update"
+        # Thread churn on one CPU: wrong_cpu and no_ctx must stay 0.
+        run "stress-ng pinned"   30 "$PCT" -- stress-ng --pthread 4 --cpu 2 --timeout 3s --quiet
+        # Failure rates under pinned FIFO (compare with eval/results/baseline.json).
+        for prog in lost_update toctou abba_deadlock lost_wakeup order_violation double_free spin_wait; do
+            run "300x $prog" 400 "$PCT" --runs 300 --timeout 1 -- "$BENCH/$prog"
+        done
+        # Shorter slices = more preemption points: does that change anything yet?
+        run "300x lost_update slice=50us" 400 "$PCT" --runs 300 --timeout 1 --slice-us 50 -- "$BENCH/lost_update"
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke)"
+        echo "unknown task '$TASK' (known: smoke, phase1)"
         exit 2
         ;;
     esac
