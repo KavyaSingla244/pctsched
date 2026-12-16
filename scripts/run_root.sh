@@ -160,8 +160,31 @@ run() {  # run <label> <timeout-seconds> <command...>
         dmesg 2>/dev/null | grep -iE 'perf: |perf interrupt' | tail -5
         echo "perf_event_max_sample_rate after: $(cat /proc/sys/kernel/perf_event_max_sample_rate)"
         ;;
+    window)
+        # Race-window sweep (eval/window_sweep.py makes the table and chart).
+        PCT="$ROOT/build/pctsched"
+        BENCH="$ROOT/build/bench"
+        for w in 0 100 300 1000 3000 10000 30000 100000; do
+            run "300x window w=${w}ns pct-timer" 900 "$PCT" --seed 1 --depth 3 --runs 300 --timeout 2 \
+                --save none -- "$BENCH/window_race" $w
+            run "300x window w=${w}ns pct-instr" 900 "$PCT" --seed 1 --depth 3 --runs 300 --timeout 2 \
+                --preempt-us 0 --instr-period 1000 --save none -- "$BENCH/window_race" $w
+        done
+        # Redo of the Phase 3 / spike rows whose assert() oracle was compiled out.
+        for prog in lost_update toctou; do
+            for d in 1 2 3; do
+                run "500x $prog d=$d" 900 "$PCT" --seed 1 --depth $d --runs 500 --timeout 1 \
+                    --save none -- "$BENCH/$prog"
+            done
+            run "500x $prog d=3 instr=1000" 900 "$PCT" --seed 1 --depth 3 --runs 500 --timeout 1 \
+                --preempt-us 0 --instr-period 1000 --save none -- "$BENCH/$prog"
+        done
+        # Crash-path speed check (RLIMIT_CORE=1 skips apport): compare with ~20s in phase3-v3.
+        run "500x order_violation d=1" 900 "$PCT" --seed 1 --depth 1 --runs 500 --timeout 1 \
+            --save none -- "$BENCH/order_violation"
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window)"
         exit 2
         ;;
     esac

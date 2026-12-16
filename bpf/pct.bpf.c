@@ -81,6 +81,18 @@ struct {
 	__uint(max_entries, PCT_RINGBUF_DEFAULT_MB * 1024 * 1024);
 } events SEC(".maps");
 
+/*
+ * Events emitted from the instruction-counter NMI go to their own ring: an
+ * NMI that interrupts a reserve/commit on `events` on the same CPU would fail
+ * the ring's trylock and drop the event. Only the target CPU's counter writes
+ * here and NMIs don't nest, so this ring is never contended. Userspace merges
+ * both rings by seq.
+ */
+struct {
+	__uint(type, BPF_MAP_TYPE_RINGBUF);
+	__uint(max_entries, 256 * 1024);
+} nmi_events SEC(".maps");
+
 struct timer_elem {
 	struct bpf_timer timer;
 };
@@ -107,11 +119,14 @@ static __always_inline u64 xorshift64(u64 *state)
 	return x;
 }
 
-static __always_inline void emit(u16 type, s64 ltid, s32 tid, u64 arg0, u64 arg1)
+static __always_inline void emit_from(bool nmi, u16 type, s64 ltid, s32 tid, u64 arg0, u64 arg1)
 {
 	struct pct_event *e;
 
-	e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
+	if (nmi)
+		e = bpf_ringbuf_reserve(&nmi_events, sizeof(*e), 0);
+	else
+		e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
 	if (!e) {
 		__sync_fetch_and_add(&stats.nr_dropped, 1);
 		return;
@@ -126,6 +141,11 @@ static __always_inline void emit(u16 type, s64 ltid, s32 tid, u64 arg0, u64 arg1
 	e->cpu = bpf_get_smp_processor_id();
 	e->_pad = 0;
 	bpf_ringbuf_submit(e, BPF_RB_NO_WAKEUP);
+}
+
+static __always_inline void emit(u16 type, s64 ltid, s32 tid, u64 arg0, u64 arg1)
+{
+	emit_from(false, type, ltid, tid, arg0, arg1);
 }
 
 static struct task_ctx *lookup_ctx(struct task_struct *p)
@@ -154,14 +174,19 @@ static u64 prio_of(s64 ltid)
 	return info ? info->prio : PCT_PRIO_INITIAL_MIN;
 }
 
-static void set_prio(s64 ltid, u64 prio, u32 reason, u64 step)
+static void set_prio_from(bool nmi, s64 ltid, u64 prio, u32 reason, u64 step)
 {
 	struct pct_thread_info *info = info_of(ltid);
 
 	if (!info)
 		return;
 	info->prio = prio;
-	emit(PCT_EV_PRIO, ltid, info->tid, prio, PCT_PRIO_ARG(reason, step));
+	emit_from(nmi, PCT_EV_PRIO, ltid, info->tid, prio, PCT_PRIO_ARG(reason, step));
+}
+
+static void set_prio(s64 ltid, u64 prio, u32 reason, u64 step)
+{
+	set_prio_from(false, ltid, prio, reason, step);
 }
 
 /*
@@ -204,7 +229,8 @@ static void take_step(s64 ltid, u32 source)
 		if (stats.ctl.change_points[i] != step)
 			continue;
 		/* i-th change point: drop below everything set before it. */
-		set_prio(ltid, cfg.depth - 1 - i, PCT_PRIO_R_CHANGE_POINT, step);
+		set_prio_from(source == PCT_STEP_INSTR, ltid, cfg.depth - 1 - i,
+			      PCT_PRIO_R_CHANGE_POINT, step);
 		__sync_fetch_and_add(&stats.nr_change_points_hit, 1);
 		scx_bpf_kick_cpu(cfg.target_cpu, SCX_KICK_PREEMPT);
 		break;

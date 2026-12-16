@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "kernel": "7.0.0-34-generic",
+    "cpus": 12,
+    "scheduler": "default (EEVDF)",
+    "timeout_s": 1.0,
+    "date": "2026-12-16 17:10:28"
+  },
+  "results": {
+    "lost_update": {
+      "ok": 1999,
+      "crash": 1,
+      "hang": 0,
+      "error": 0,
+      "runs": 2000,
+      "fail_rate": 0.0005,
+      "first_fail_run": 471,
+      "seconds": 7.08
+    },
+    "toctou": {
+      "ok": 1998,
+      "crash": 2,
+      "hang": 0,
+      "error": 0,
+      "runs": 2000,
+      "fail_rate": 0.001,
+      "first_fail_run": 47,
+      "seconds": 7.11
+    }
+  }
+}

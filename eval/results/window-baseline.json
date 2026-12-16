@@ -1,0 +1,147 @@
+{
+  "runs": 300,
+  "windows_ns": [
+    0,
+    100,
+    300,
+    1000,
+    3000,
+    10000,
+    30000,
+    100000
+  ],
+  "results": {
+    "default": {
+      "0": {
+        "runs": 300,
+        "fail": 0,
+        "ok": 300,
+        "crash": 0,
+        "hang": 0,
+        "error": 0
+      },
+      "100": {
+        "runs": 300,
+        "fail": 25,
+        "ok": 275,
+        "crash": 25,
+        "hang": 0,
+        "error": 0
+      },
+      "300": {
+        "runs": 300,
+        "fail": 85,
+        "ok": 215,
+        "crash": 85,
+        "hang": 0,
+        "error": 0
+      },
+      "1000": {
+        "runs": 300,
+        "fail": 281,
+        "ok": 19,
+        "crash": 281,
+        "hang": 0,
+        "error": 0
+      },
+      "3000": {
+        "runs": 300,
+        "fail": 300,
+        "ok": 0,
+        "crash": 300,
+        "hang": 0,
+        "error": 0
+      },
+      "10000": {
+        "runs": 300,
+        "fail": 299,
+        "ok": 1,
+        "crash": 299,
+        "hang": 0,
+        "error": 0
+      },
+      "30000": {
+        "runs": 300,
+        "fail": 299,
+        "ok": 1,
+        "crash": 299,
+        "hang": 0,
+        "error": 0
+      },
+      "100000": {
+        "runs": 300,
+        "fail": 300,
+        "ok": 0,
+        "crash": 300,
+        "hang": 0,
+        "error": 0
+      }
+    },
+    "default-pinned": {
+      "0": {
+        "runs": 300,
+        "fail": 0,
+        "ok": 300,
+        "crash": 0,
+        "hang": 0,
+        "error": 0
+      },
+      "100": {
+        "runs": 300,
+        "fail": 1,
+        "ok": 299,
+        "crash": 1,
+        "hang": 0,
+        "error": 0
+      },
+      "300": {
+        "runs": 300,
+        "fail": 0,
+        "ok": 300,
+        "crash": 0,
+        "hang": 0,
+        "error": 0
+      },
+      "1000": {
+        "runs": 300,
+        "fail": 1,
+        "ok": 299,
+        "crash": 1,
+        "hang": 0,
+        "error": 0
+      },
+      "3000": {
+        "runs": 300,
+        "fail": 3,
+        "ok": 297,
+        "crash": 3,
+        "hang": 0,
+        "error": 0
+      },
+      "10000": {
+        "runs": 300,
+        "fail": 10,
+        "ok": 290,
+        "crash": 10,
+        "hang": 0,
+        "error": 0
+      },
+      "30000": {
+        "runs": 300,
+        "fail": 100,
+        "ok": 200,
+        "crash": 100,
+        "hang": 0,
+        "error": 0
+      },
+      "100000": {
+        "runs": 300,
+        "fail": 300,
+        "ok": 0,
+        "crash": 300,
+        "hang": 0,
+        "error": 0
+      }
+    }
+  }
+}

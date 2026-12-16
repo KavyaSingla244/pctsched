@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import platform
+import resource
 import signal
 import subprocess
 import time
@@ -28,8 +29,11 @@ DEFAULT_PROGRAMS = ["lost_update", "toctou", "abba_deadlock", "lost_wakeup",
 
 def run_once(path: Path, timeout: float) -> str:
     # New session so a hung program and its threads can be killed as a group.
+    # RLIMIT_CORE of exactly 1 byte: the kernel then skips a piped core
+    # handler (apport), which otherwise costs ~1s per crash.
     p = subprocess.Popen([str(path)], stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
+                         stderr=subprocess.DEVNULL, start_new_session=True,
+                         preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (1, 1)))
     try:
         rc = p.wait(timeout=timeout)
     except subprocess.TimeoutExpired:

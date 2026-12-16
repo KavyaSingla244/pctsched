@@ -5,6 +5,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -83,6 +84,12 @@ bool Scheduler::load(const SchedulerConfig &c) {
     rb_ = ring_buffer__new(bpf_map__fd(events_map_), &Scheduler::on_event, this, nullptr);
     if (!rb_) {
         fprintf(stderr, "error: ring_buffer__new: %s\n", strerror(errno));
+        return false;
+    }
+    // Events emitted from the instruction-counter NMI (see pct.bpf.c).
+    bpf_map *nmi = bpf_object__find_map_by_name(obj_, "nmi_events");
+    if (!nmi || ring_buffer__add(rb_, bpf_map__fd(nmi), &Scheduler::on_event, this)) {
+        fprintf(stderr, "error: nmi_events ring: %s\n", strerror(errno));
         return false;
     }
     return true;
@@ -194,6 +201,9 @@ int Scheduler::drain() { return ring_buffer__consume(rb_); }
 std::vector<pct_event> Scheduler::take_events() {
     std::vector<pct_event> out;
     out.swap(events_);
+    // Two rings: restore the global order.
+    std::sort(out.begin(), out.end(),
+              [](const pct_event &a, const pct_event &b) { return a.seq < b.seq; });
     return out;
 }
 

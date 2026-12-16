@@ -2,7 +2,7 @@
 // a data race and ThreadSanitizer stays silent. The balance check and the
 // withdrawal are in separate critical sections, so two withdrawals can both
 // pass the check and overdraw the account.
-#include <assert.h>
+#include <stdlib.h>
 #include <pthread.h>
 #include <stdio.h>
 
@@ -37,7 +37,7 @@ int main(void) {
     pthread_join(b, NULL);
     if (balance < 0) {
         fprintf(stderr, "toctou: balance=%ld\n", balance);
-        assert(!"overdraft");
+        abort();  // explicit: assert() vanishes under NDEBUG
     }
     return 0;
 }

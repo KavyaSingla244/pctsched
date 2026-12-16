@@ -2,7 +2,7 @@
 // counter with no lock. A preemption between the load and the store loses an
 // increment. With few iterations each thread usually finishes before the other
 // starts, so the bug is rare under the default scheduler.
-#include <assert.h>
+#include <stdlib.h>
 #include <pthread.h>
 #include <stdio.h>
 
@@ -27,7 +27,7 @@ int main(void) {
     pthread_join(b, NULL);
     if (counter != 2 * ITERS) {
         fprintf(stderr, "lost_update: counter=%ld expected=%d\n", counter, 2 * ITERS);
-        assert(!"lost update");
+        abort();  // explicit: assert() vanishes under NDEBUG
     }
     return 0;
 }

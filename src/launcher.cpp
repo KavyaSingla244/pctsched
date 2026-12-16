@@ -43,9 +43,11 @@ int pidfd_open_(pid_t pid) { return static_cast<int>(syscall(SYS_pidfd_open, pid
     if (sched_setaffinity(0, sizeof(set), &set)) fail("sched_setaffinity");
     if (!o.keep_aslr && personality(ADDR_NO_RANDOMIZE) == -1) fail("personality");
     if (!o.allow_core) {
-        // With a piped core_pattern (apport) the helper still starts, but sees
-        // limit 0 and exits at once instead of spending ~50ms per crash.
-        rlimit rl{0, 0};
+        // A limit of exactly 1 byte is the kernel's opt-out for piped
+        // core_patterns (Ubuntu's apport): do_coredump() then skips the helper
+        // entirely. With limit 0 the helper still starts, which costs
+        // 50ms-1s per crash. For a file core_pattern 1 byte means no core.
+        rlimit rl{1, 1};
         if (setrlimit(RLIMIT_CORE, &rl)) fail("setrlimit(RLIMIT_CORE)");
     }
     sched_param sp{};
