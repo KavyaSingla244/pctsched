@@ -1,5 +1,10 @@
 #include "scheduler.hpp"
 
+#include <linux/perf_event.h>
+#include <sys/ioctl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -54,6 +59,8 @@ bool Scheduler::load(const SchedulerConfig &c) {
     cfg.depth = c.depth;
     cfg.preempt_ns = c.preempt_ns;
     cfg.starve_ns = c.starve_ns;
+    target_cpu_ = c.target_cpu;
+    instr_period_ = c.instr_period;
     memcpy(ro.data(), &cfg, sizeof(cfg));
     if (int err = bpf_map__set_initial_value(rodata_, ro.data(), ro.size())) {
         fprintf(stderr, "error: set .rodata: %s\n", strerror(-err));
@@ -97,10 +104,44 @@ bool Scheduler::attach() {
         fprintf(stderr, "error: attach struct_ops: %s\n", strerror(errno));
         return false;
     }
+    if (instr_period_) {
+        // One counter for the whole target CPU, user-mode instructions only;
+        // the BPF program ignores overflows that hit non-target tasks.
+        perf_event_attr a{};
+        a.size = sizeof(a);
+        a.type = PERF_TYPE_HARDWARE;
+        a.config = PERF_COUNT_HW_INSTRUCTIONS;
+        a.sample_period = instr_period_;
+        a.exclude_kernel = 1;
+        a.exclude_hv = 1;
+        a.disabled = 1;
+        instr_fd_ = static_cast<int>(
+            syscall(SYS_perf_event_open, &a, -1, target_cpu_, -1, PERF_FLAG_FD_CLOEXEC));
+        if (instr_fd_ < 0) {
+            fprintf(stderr, "error: perf_event_open(instructions, cpu %d): %s\n", target_cpu_,
+                    strerror(errno));
+            return false;
+        }
+        bpf_program *prog = bpf_object__find_program_by_name(obj_, "on_instr_overflow");
+        instr_link_ = prog ? bpf_program__attach_perf_event(prog, instr_fd_) : nullptr;
+        if (!instr_link_) {
+            fprintf(stderr, "error: attach on_instr_overflow: %s\n", strerror(errno));
+            return false;
+        }
+        ioctl(instr_fd_, PERF_EVENT_IOC_ENABLE, 0);
+    }
     return true;
 }
 
 void Scheduler::detach() {
+    if (instr_link_) {
+        bpf_link__destroy(instr_link_);
+        instr_link_ = nullptr;
+    }
+    if (instr_fd_ >= 0) {
+        close(instr_fd_);
+        instr_fd_ = -1;
+    }
     if (ops_link_) {
         bpf_link__destroy(ops_link_);
         ops_link_ = nullptr;

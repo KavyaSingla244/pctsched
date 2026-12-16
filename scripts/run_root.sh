@@ -124,8 +124,44 @@ run() {  # run <label> <timeout-seconds> <command...>
         dmesg 2>/dev/null | grep -iE 'perf: |perf interrupt|NMI handler' | tail -10
         echo "perf_event_max_sample_rate after: $(cat /proc/sys/kernel/perf_event_max_sample_rate)"
         ;;
+    spike2)
+        # Instruction-count steps inside the PCT scheduler (timer off, so
+        # every step except syscalls/creation comes from the user-mode
+        # instruction counter). Compare against eval/results/phase3-v3.md.
+        PCT="$ROOT/build/pctsched"
+        BENCH="$ROOT/build/bench"
+        TR="$LOGDIR/traces-spike2"
+        rm -rf "$TR"
+        mkdir -p "$TR"
+        run "pmu probes (count re-check)" 120 "$ROOT/build/pmu_spike"
+        run "single lost_update d=3 instr=1000" 15 "$PCT" --seed 1 --depth 3 --preempt-us 0 \
+            --instr-period 1000 --verbose -- "$BENCH/lost_update"
+        for period in 5000 1000; do
+            for prog in lost_update toctou order_violation double_free; do
+                run "500x $prog d=3 instr=$period" 900 "$PCT" --seed 1 --depth 3 --runs 500 --timeout 1 \
+                    --preempt-us 0 --instr-period $period --trace-dir "$TR/$prog-i$period" -- "$BENCH/$prog"
+            done
+            for prog in abba_deadlock lost_wakeup; do
+                run "200x $prog d=3 instr=$period" 900 "$PCT" --seed 1 --depth 3 --runs 200 --timeout 0.5 \
+                    --preempt-us 0 --instr-period $period --trace-dir "$TR/$prog-i$period" -- "$BENCH/$prog"
+            done
+        done
+        # Depth sweep on the main tiny-window bug at the finer period.
+        for d in 1 2; do
+            run "500x lost_update d=$d instr=1000" 900 "$PCT" --seed 1 --depth $d --runs 500 --timeout 1 \
+                --preempt-us 0 --instr-period 1000 --trace-dir "$TR/lost_update-d$d-i1000" -- "$BENCH/lost_update"
+        done
+        # Controls: must never fail.
+        run "200x spin_wait d=3 instr=1000"       300 "$PCT" --seed 1 --depth 3 --runs 200 --timeout 1 \
+            --preempt-us 0 --instr-period 1000 -- "$BENCH/spin_wait"
+        run "100x contended_mutex d=3 instr=1000" 600 "$PCT" --seed 1 --depth 3 --runs 100 --timeout 2 \
+            --preempt-us 0 --instr-period 1000 -- "$BENCH/contended_mutex"
+        echo "perf throttling messages:"
+        dmesg 2>/dev/null | grep -iE 'perf: |perf interrupt' | tail -5
+        echo "perf_event_max_sample_rate after: $(cat /proc/sys/kernel/perf_event_max_sample_rate)"
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2)"
         exit 2
         ;;
     esac

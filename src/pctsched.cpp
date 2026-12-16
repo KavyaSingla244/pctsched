@@ -62,6 +62,7 @@ struct Options {
     uint64_t run_seed = 0;
     unsigned preempt_us = 20;   // 0 = no timer
     unsigned starve_ms = 20;
+    uint64_t instr_period = 0;  // 0 = no instruction-count steps
     bool stop_on_failure = false;
     bool allow_core = false;
     char **cmd = nullptr;
@@ -106,6 +107,8 @@ void usage(const char *prog) {
             "  --run-seed S       use this exact per-run seed for every run (replay a run)\n"
             "  --preempt-us N     mean preemption-timer interval (default 20; 0 = off)\n"
             "  --starve-ms N      starvation guard threshold (default 20; 0 = off)\n"
+            "  --instr-period P   also take a step every P user instructions (hardware\n"
+            "                     counter on the target CPU; default 0 = off)\n"
             "running:\n"
             "  --runs N           run the command N times (default 1)\n"
             "  --timeout S        seconds before a run counts as a hang (default 5)\n"
@@ -165,6 +168,8 @@ bool parse_args(int argc, char **argv, Options &o) {
             o.run_seed_given = true;
         } else if (a == "--preempt-us" && (v = next())) {
             o.preempt_us = num(v);
+        } else if (a == "--instr-period" && (v = next())) {
+            o.instr_period = num(v);
         } else if (a == "--starve-ms" && (v = next())) {
             o.starve_ms = num(v);
         } else if (a == "--obj" && (v = next())) {
@@ -334,10 +339,12 @@ int main(int argc, char **argv) {
     sc.depth = o.depth;
     sc.preempt_ns = o.depth ? uint64_t{o.preempt_us} * 1000 : 0;
     sc.starve_ns = uint64_t{o.starve_ms} * 1'000'000;
+    sc.instr_period = o.depth ? o.instr_period : 0;
     if (!sched.load(sc) || !sched.attach()) return 1;
-    printf("[pctsched] attached: cpu=%d depth=%u preempt=%uus starve=%ums slice=%uus "
-           "seed=0x%016" PRIx64 " runs=%u timeout=%.1fs aslr=%s\n",
-           o.cpu, o.depth, o.depth ? o.preempt_us : 0, o.starve_ms, o.slice_us, o.seed, o.runs,
+    printf("[pctsched] attached: cpu=%d depth=%u preempt=%uus instr-period=%" PRIu64
+           " starve=%ums slice=%uus seed=0x%016" PRIx64 " runs=%u timeout=%.1fs aslr=%s\n",
+           o.cpu, o.depth, o.depth ? o.preempt_us : 0, sc.instr_period, o.starve_ms, o.slice_us,
+           o.seed, o.runs,
            o.timeout_s, o.keep_aslr ? "on" : "off");
 
     signal(SIGINT, SIG_IGN);  // Ctrl-C hits the target; we still detach cleanly
@@ -376,6 +383,7 @@ int main(int argc, char **argv) {
     uint64_t tot_switches = 0, tot_threads = 0, tot_events = 0, tot_steps = 0, tot_hits = 0;
     uint64_t tot_starved = 0, tot_wakeup_preempts = 0, tot_timer_steps = 0;
     uint64_t tot_kept_prev = 0, tot_serial = 0, tot_create_steps = 0;
+    uint64_t tot_instr_steps = 0, tot_instr_ignored = 0;
     uint64_t wrong_cpu = 0, no_ctx = 0, dropped = 0, lost = 0;
     unsigned traces_saved = 0, done = 0;
     auto t0 = std::chrono::steady_clock::now();
@@ -411,6 +419,8 @@ int main(int argc, char **argv) {
         tot_kept_prev += st.nr_kept_prev;
         tot_serial += st.nr_serial_points;
         tot_create_steps += st.nr_create_steps;
+        tot_instr_steps += st.nr_instr_steps;
+        tot_instr_ignored += st.nr_instr_ignored;
         wrong_cpu += st.nr_wrong_cpu;
         no_ctx += st.nr_no_ctx;
         dropped += st.nr_dropped;
@@ -451,6 +461,7 @@ int main(int argc, char **argv) {
             h.starve_ns = sc.starve_ns;
             h.nr_steps = st.nr_steps;
             h.nr_change_points_hit = st.nr_change_points_hit;
+            h.instr_period = sc.instr_period;
             char name[64];
             snprintf(name, sizeof(name), "/run-%06u-%s.pcttrace", run, outcome_name(r.outcome));
             std::string err;
@@ -482,18 +493,21 @@ int main(int argc, char **argv) {
                "(timer %.1f), change points hit %.2f\n",
                double(tot_threads) / done, double(tot_switches) / done, double(tot_events) / done,
                double(tot_steps) / done, double(tot_timer_steps) / done, double(tot_hits) / done);
-        printf("[pctsched] per run: thread-creation steps %.1f, single-thread points skipped %.1f\n",
-               double(tot_create_steps) / done, double(tot_serial) / done);
+        printf("[pctsched] per run: thread-creation steps %.1f, instruction steps %.1f "
+               "(ignored overflows %.1f), single-thread points skipped %.1f\n",
+               double(tot_create_steps) / done, double(tot_instr_steps) / done,
+               double(tot_instr_ignored) / done, double(tot_serial) / done);
         printf("[pctsched] totals: starvation demotions %" PRIu64 ", wakeup preemptions %" PRIu64
                ", runner kept at slice end %" PRIu64 "\n",
                tot_starved, tot_wakeup_preempts, tot_kept_prev);
     }
     if (first_failure > 0) {
         printf("[pctsched] rerun the first failure with:\n  pctsched --depth %u --k %" PRIu64
-               " --run-seed 0x%016" PRIx64 " --preempt-us %u -- %s\n"
+               " --run-seed 0x%016" PRIx64 " --preempt-us %u --instr-period %" PRIu64 " -- %s\n"
                "  (change points %s; timer steps are wall-clock based, so a rerun is likely "
                "but not certain to fail the same way)\n",
-               o.depth, first_failure_k, first_failure_seed, o.preempt_us, S.command.c_str(),
+               o.depth, first_failure_k, first_failure_seed, o.preempt_us, sc.instr_period,
+               S.command.c_str(),
                cps_string(first_failure_ctl).c_str());
     }
     if (!o.trace_dir.empty())

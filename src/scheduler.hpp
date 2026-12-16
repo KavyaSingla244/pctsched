@@ -23,6 +23,7 @@ struct SchedulerConfig {
     uint32_t depth = 0;            // 0 = FIFO
     uint64_t preempt_ns = 0;       // mean preemption-timer interval, 0 = off
     uint64_t starve_ns = 20'000'000;
+    uint64_t instr_period = 0;     // user instructions per PCT step, 0 = off
 };
 
 class Scheduler {
@@ -54,6 +55,10 @@ private:
     bpf_map *bss_ = nullptr, *rodata_ = nullptr, *ops_ = nullptr;
     bpf_map *thread_info_ = nullptr, *events_map_ = nullptr;
     bpf_link *ops_link_ = nullptr;
+    bpf_link *instr_link_ = nullptr;
+    int instr_fd_ = -1;
+    int target_cpu_ = 0;
+    uint64_t instr_period_ = 0;
     std::vector<bpf_link *> tp_links_;
     ring_buffer *rb_ = nullptr;
     std::vector<char> bss_buf_;

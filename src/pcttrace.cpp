@@ -86,8 +86,9 @@ void print_header(const Trace &t) {
         for (uint32_t i = 0; i < h.nr_change_points && i < PCT_MAX_CHANGE_POINTS; i++)
             printf("%s%" PRIu64, i ? "," : "", h.change_points[i]);
         printf("]   hit %" PRIu64 "   steps %" PRIu64 "\n", h.nr_change_points_hit, h.nr_steps);
-        printf("timer:     %" PRIu64 "us mean   starve guard: %" PRIu64 "ms   session seed: 0x%016" PRIx64 "\n",
-               h.preempt_ns / 1000, h.starve_ns / 1'000'000, h.session_seed);
+        printf("timer:     %" PRIu64 "us mean   instr period: %" PRIu64 "   starve guard: %" PRIu64
+               "ms   session seed: 0x%016" PRIx64 "\n",
+               h.preempt_ns / 1000, h.instr_period, h.starve_ns / 1'000'000, h.session_seed);
     }
     if (!t.events.empty())
         printf("duration:  %.1fus\n", rel_us(t, t.events.back().ts_ns));

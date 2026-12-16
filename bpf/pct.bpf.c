@@ -14,8 +14,9 @@
  *  - Each thread gets a random priority from a seeded PRNG when it starts;
  *    the highest-priority runnable thread always runs (strict priority).
  *  - A *step* is a point where a change point may land: a target thread
- *    entering a syscall, creating a thread, or the preemption timer firing
- *    while a target thread runs, counted only while at least two target
+ *    entering a syscall, creating a thread, the preemption timer firing
+ *    while a target thread runs, or (--instr-period) every P user-mode
+ *    instructions it retires; counted only while at least two target
  *    threads are alive. The
  *    timer fires at random sub-tick intervals, so steps also fall in pure
  *    userspace code between syscalls.
@@ -190,6 +191,8 @@ static void take_step(s64 ltid, u32 source)
 		__sync_fetch_and_add(&stats.nr_timer_steps, 1);
 	else if (source == PCT_STEP_CREATE)
 		__sync_fetch_and_add(&stats.nr_create_steps, 1);
+	else if (source == PCT_STEP_INSTR)
+		__sync_fetch_and_add(&stats.nr_instr_steps, 1);
 	else
 		__sync_fetch_and_add(&stats.nr_syscall_steps, 1);
 
@@ -550,6 +553,36 @@ int BPF_PROG(on_sys_exit, struct pt_regs *regs, long ret)
 		return 0;
 	emit(PCT_EV_FUTEX_EXIT, tctx->ltid, bpf_get_current_pid_tgid() & 0xffffffff,
 	     (u64)ret, 0);
+	return 0;
+}
+
+/* ---- instruction-count steps (option C) ---- */
+
+/*
+ * Attached by userspace (--instr-period P) to one hardware counter on the
+ * target CPU that counts user-mode instructions only and overflows every P.
+ * Runs in NMI context: no task storage, no locks. On one CPU the running
+ * target thread is stats.cur_ltid1; overflows while anything else runs there
+ * (another process's user code) are ignored. A change point here calls
+ * scx_bpf_kick_cpu(), which only sets a bit and queues irq_work, so the
+ * preemption lands a few microseconds later at that point in user code.
+ */
+SEC("perf_event")
+int on_instr_overflow(struct bpf_perf_event_data *ctx)
+{
+	struct pct_thread_info *info;
+	s64 cur = stats.cur_ltid1 - 1;
+
+	if (cur < 0 || bpf_get_smp_processor_id() != cfg.target_cpu) {
+		__sync_fetch_and_add(&stats.nr_instr_ignored, 1);
+		return 0;
+	}
+	info = info_of(cur);
+	if (!info || info->tid != (s32)(bpf_get_current_pid_tgid() & 0xffffffff)) {
+		__sync_fetch_and_add(&stats.nr_instr_ignored, 1);
+		return 0;
+	}
+	take_step(cur, PCT_STEP_INSTR);
 	return 0;
 }
 

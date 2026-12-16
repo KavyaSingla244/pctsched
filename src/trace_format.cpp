@@ -2,6 +2,7 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstddef>
 #include <cstring>
 #include <memory>
 
@@ -62,6 +63,14 @@ const char *futex_op_name(uint64_t op) {
     }
 }
 
+size_t trace_header_size(uint32_t version) {
+    switch (version) {
+    case 2: return offsetof(TraceHeader, instr_period);
+    case 3: return sizeof(TraceHeader);
+    default: return 0;
+    }
+}
+
 namespace {
 struct FileCloser {
     void operator()(FILE *f) const { if (f) fclose(f); }
@@ -103,7 +112,11 @@ bool read_trace(const std::string &path, Trace &out, std::string *err) {
         if (err) *err = path + ": " + strerror(errno);
         return false;
     }
-    if (fread(&out.hdr, sizeof(out.hdr), 1, f.get()) != 1) {
+    // Read the fixed prefix (magic + version) first, then the rest of the
+    // header for that version; fields newer than the file stay zero.
+    out.hdr = TraceHeader{};
+    const size_t prefix = offsetof(TraceHeader, event_size);
+    if (fread(&out.hdr, prefix, 1, f.get()) != 1) {
         if (err) *err = path + ": truncated header";
         return false;
     }
@@ -111,7 +124,12 @@ bool read_trace(const std::string &path, Trace &out, std::string *err) {
         if (err) *err = path + ": not a pctsched trace";
         return false;
     }
-    if (out.hdr.version != kTraceVersion || out.hdr.event_size != sizeof(pct_event)) {
+    size_t hsize = trace_header_size(out.hdr.version);
+    if (hsize && fread(reinterpret_cast<char *>(&out.hdr) + prefix, hsize - prefix, 1, f.get()) != 1) {
+        if (err) *err = path + ": truncated header";
+        return false;
+    }
+    if (!hsize || out.hdr.event_size != sizeof(pct_event)) {
         if (err)
             *err = path + ": unsupported trace version " + std::to_string(out.hdr.version) +
                    " / event size " + std::to_string(out.hdr.event_size);

@@ -14,8 +14,13 @@ int on_overflow(struct bpf_perf_event_data *ctx)
 {
 	u64 i;
 
+	/* perf_event contexts allow only full 8-byte reads: cs is a 2-byte
+	 * field inside an 8-byte slot, so read the whole slot. */
+	u64 cs = *(u64 *)((char *)ctx + __builtin_offsetof(struct bpf_perf_event_data, regs) +
+			  __builtin_offsetof(struct pt_regs, cs));
+
 	__sync_fetch_and_add(&stats.overflows, 1);
-	if (ctx->regs.cs & 3) {
+	if (cs & 3) {
 		__sync_fetch_and_add(&stats.user_mode, 1);
 		i = __sync_fetch_and_add(&stats.nr_ips, 1);
 		stats.ips[i & (SPIKE_NR_IPS - 1)] = ctx->regs.ip;

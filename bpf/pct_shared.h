@@ -52,6 +52,7 @@ enum pct_step_source {
 	PCT_STEP_SYSCALL = 0,	/* a target thread entered a syscall */
 	PCT_STEP_TIMER,		/* preemption timer fired while a target thread ran */
 	PCT_STEP_CREATE,	/* the running thread just created another thread */
+	PCT_STEP_INSTR,		/* the running thread retired another instr_period user instructions */
 };
 
 /*
@@ -118,6 +119,8 @@ struct pct_stats {
 	u64 nr_syscall_steps;
 	u64 nr_timer_steps;
 	u64 nr_create_steps;
+	u64 nr_instr_steps;
+	u64 nr_instr_ignored;	/* counter overflow while no target thread ran */
 	u64 nr_change_points_hit;
 	u64 nr_starved;		/* starvation-guard demotions */
 	u64 nr_wakeup_preempts;	/* higher-priority wakeup preempted the runner */
