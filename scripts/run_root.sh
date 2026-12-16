@@ -183,8 +183,42 @@ run() {  # run <label> <timeout-seconds> <command...>
         run "500x order_violation d=1" 900 "$PCT" --seed 1 --depth 1 --runs 500 --timeout 1 \
             --save none -- "$BENCH/order_violation"
         ;;
+    phase4)
+        PCT="$ROOT/build/pctsched"
+        BENCH="$ROOT/build/bench"
+        HT="$ROOT/build/hang_targets"
+        TR="$LOGDIR/traces-phase4"
+        JS="$LOGDIR/json-phase4"
+        rm -rf "$TR" "$JS"
+        mkdir -p "$TR" "$JS"
+        # 1. Supervisor checks on deterministic failures (any depth finds them).
+        for mode in deadlock lostwakeup spin sleep; do
+            run "3x hang_targets $mode" 60 "$PCT" --seed 1 --runs 3 --timeout 1 \
+                --trace-dir "$TR/ht-$mode" -- "$HT" $mode
+        done
+        # 2. k choice: median (new default) vs. largest (Phase 3) step count.
+        for q in 0.5 1.0; do
+            for w in 10000 100000; do
+                run "300x window_race w=${w}ns q=$q" 900 "$PCT" --seed 1 --runs 300 --timeout 2 \
+                    --k-quantile $q --save none --json "$JS/window-$w-q$q.json" -- "$BENCH/window_race" $w
+            done
+            run "500x order_violation q=$q" 900 "$PCT" --seed 1 --runs 500 --timeout 1 \
+                --k-quantile $q --save none --json "$JS/order_violation-q$q.json" -- "$BENCH/order_violation"
+        done
+        # 3. Every benchmark at the new defaults (instruction steps, depth 3,
+        #    median k, early hang detection), with failure buckets.
+        for prog in lost_update toctou order_violation double_free abba_deadlock lost_wakeup; do
+            run "500x $prog defaults" 900 "$PCT" --seed 1 --runs 500 --timeout 1 \
+                --trace-dir "$TR/$prog" --json "$JS/$prog.json" -- "$BENCH/$prog"
+        done
+        run "200x spin_wait defaults"       300 "$PCT" --seed 1 --runs 200 --timeout 1 -- "$BENCH/spin_wait"
+        run "100x contended_mutex defaults" 600 "$PCT" --seed 1 --runs 100 --timeout 2 -- "$BENCH/contended_mutex"
+        # 4. A saved failure trace carries its bucket signature.
+        f=$(ls "$TR/order_violation"/*.pcttrace 2>/dev/null | head -1)
+        [ -n "$f" ] && "$ROOT/build/pcttrace" info "$f"
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4)"
         exit 2
         ;;
     esac

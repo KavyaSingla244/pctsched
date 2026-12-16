@@ -40,7 +40,8 @@ bool Scheduler::load(const SchedulerConfig &c) {
     ops_ = bpf_object__find_map_by_name(obj_, "pct_ops");
     thread_info_ = bpf_object__find_map_by_name(obj_, "thread_info");
     events_map_ = bpf_object__find_map_by_name(obj_, "events");
-    if (!bss_ || !rodata_ || !ops_ || !thread_info_ || !events_map_) {
+    crash_ = bpf_object__find_map_by_name(obj_, "crash");
+    if (!bss_ || !rodata_ || !ops_ || !thread_info_ || !events_map_ || !crash_) {
         fprintf(stderr, "error: BPF object is missing an expected map\n");
         return false;
     }
@@ -97,7 +98,7 @@ bool Scheduler::load(const SchedulerConfig &c) {
 
 bool Scheduler::attach() {
     // Tracepoints first, so no futex event of the first run is missed.
-    for (const char *name : {"on_sys_enter", "on_sys_exit"}) {
+    for (const char *name : {"on_sys_enter", "on_sys_exit", "on_signal_deliver"}) {
         bpf_program *prog = bpf_object__find_program_by_name(obj_, name);
         bpf_link *l = prog ? bpf_program__attach(prog) : nullptr;
         if (!l) {
@@ -183,8 +184,15 @@ bool Scheduler::reset(uint64_t nr_threads, const pct_run_ctl &ctl) {
     pct_thread_info ti{};
     for (u32 i = 0; i < nr_threads && i < PCT_MAX_THREADS; i++)
         bpf_map__update_elem(thread_info_, &i, sizeof(i), &ti, sizeof(ti), 0);
+    pct_crash c{};
+    if (bpf_map__update_elem(crash_, &key, sizeof(key), &c, sizeof(c), 0)) return false;
     events_.clear();
     return true;
+}
+
+bool Scheduler::crash(pct_crash &out) {
+    const u32 key = 0;
+    return bpf_map__lookup_elem(crash_, &key, sizeof(key), &out, sizeof(out), 0) == 0;
 }
 
 int Scheduler::on_event(void *ctx, void *data, size_t size) {

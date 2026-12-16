@@ -1,5 +1,9 @@
 #include "launcher.hpp"
 
+#include <optional>
+
+#include "inspect.hpp"
+
 #include <fcntl.h>
 #include <poll.h>
 #include <sched.h>
@@ -69,7 +73,8 @@ bool core_dumping(pid_t pid) {
 
 }  // namespace
 
-RunResult run_target(const LaunchOptions &o, const std::function<void()> &on_tick) {
+RunResult run_target(const LaunchOptions &o, const std::function<void()> &on_tick,
+                     const std::function<void(pid_t)> &on_hang) {
     int pipefd[2];
     if (pipe2(pipefd, O_CLOEXEC)) {
         perror("pipe2");
@@ -99,7 +104,8 @@ RunResult run_target(const LaunchOptions &o, const std::function<void()> &on_tic
     using clock = std::chrono::steady_clock;
     auto deadline = clock::now() + std::chrono::duration<double>(o.timeout_s);
     int pfd = pidfd_open_(pid);
-    bool hung = false, extended = false;
+    bool hung = false, extended = false, quiesced = false;
+    std::optional<clock::time_point> stuck_since;
     if (pfd >= 0) {
         pollfd p{pfd, POLLIN, 0};
         for (;;) {
@@ -107,6 +113,20 @@ RunResult run_target(const LaunchOptions &o, const std::function<void()> &on_tic
             on_tick();
             if (r > 0) break;
             if (r < 0 && errno != EINTR) break;
+            // Early hang: all threads in untimed futex waits, continuously.
+            // One sample could race with a wakeup in flight, so the state
+            // must persist for quiesce_s.
+            if (o.quiesce_s > 0) {
+                if (all_threads_waiting(pid)) {
+                    if (!stuck_since) stuck_since = clock::now();
+                    if (clock::now() - *stuck_since >= std::chrono::duration<double>(o.quiesce_s)) {
+                        hung = quiesced = true;
+                        break;
+                    }
+                } else {
+                    stuck_since.reset();
+                }
+            }
             if (clock::now() >= deadline) {
                 // A crash whose core dump is still being written is not a hang.
                 if (core_dumping(pid) && !extended) {
@@ -120,7 +140,10 @@ RunResult run_target(const LaunchOptions &o, const std::function<void()> &on_tic
         }
         close(pfd);
     }
-    if (hung) kill(-pid, SIGKILL);
+    if (hung) {
+        if (on_hang) on_hang(pid);
+        kill(-pid, SIGKILL);
+    }
 
     int status = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
@@ -128,7 +151,7 @@ RunResult run_target(const LaunchOptions &o, const std::function<void()> &on_tic
     kill(-pid, SIGKILL);  // reap anything the target left behind in its group
     on_tick();            // final drain: exit events land after waitpid
 
-    if (hung) return {Outcome::Hang, 0};
+    if (hung) return {Outcome::Hang, 0, quiesced};
     if (WIFSIGNALED(status)) return {Outcome::Crash, WTERMSIG(status)};
     if (WIFEXITED(status) && WEXITSTATUS(status) != 0) return {Outcome::Error, WEXITSTATUS(status)};
     return {Outcome::Ok, 0};

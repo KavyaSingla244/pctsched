@@ -582,6 +582,58 @@ int BPF_PROG(on_sys_exit, struct pt_regs *regs, long ret)
 	return 0;
 }
 
+/* ---- crash capture ---- */
+
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(max_entries, 1);
+	__type(key, u32);
+	__type(value, struct pct_crash);
+} crash SEC(".maps");
+
+static __always_inline bool sig_is_crash(int sig)
+{
+	/* Signals whose default action is a core dump: program faults and abort(). */
+	return sig == 4 /* SIGILL */ || sig == 5 /* SIGTRAP */ || sig == 6 /* SIGABRT */ ||
+	       sig == 7 /* SIGBUS */ || sig == 8 /* SIGFPE */ || sig == 11 /* SIGSEGV */ ||
+	       sig == 31 /* SIGSYS */;
+}
+
+/*
+ * signal_deliver runs in the receiving thread just before the signal is acted
+ * on, so for a synchronous fault the user registers are those of the faulting
+ * instruction and the user stack is the crash stack. Only signals left at
+ * their default action (the ones that kill the process) are recorded, and
+ * only the first per run.
+ */
+SEC("tp_btf/signal_deliver")
+int BPF_PROG(on_signal_deliver, int sig, struct kernel_siginfo *info, struct k_sigaction *ka)
+{
+	struct task_ctx *tctx;
+	struct pct_crash *c;
+	u32 key = 0;
+	long n;
+
+	if (!sig_is_crash(sig) || BPF_CORE_READ(ka, sa.sa_handler) != (void *)0 /* SIG_DFL */)
+		return 0;
+	tctx = current_target();
+	if (!tctx)
+		return 0;
+	c = bpf_map_lookup_elem(&crash, &key);
+	if (!c || !__sync_bool_compare_and_swap(&c->valid, 0, 1))
+		return 0;
+	c->tid = bpf_get_current_pid_tgid() & 0xffffffff;
+	c->ltid = tctx->ltid;
+	c->sig = sig;
+	c->sig_code = BPF_CORE_READ(info, si_code);
+	c->fault_addr = (u64)BPF_CORE_READ(info, _sifields._sigfault._addr);
+	c->ts_ns = bpf_ktime_get_ns();
+	n = bpf_get_stack(ctx, c->frames, sizeof(c->frames),
+			  BPF_F_USER_STACK | BPF_F_USER_BUILD_ID);
+	c->nr_frames = n > 0 ? n / sizeof(struct pct_frame) : 0;
+	return 0;
+}
+
 /* ---- instruction-count steps (option C) ---- */
 
 /*

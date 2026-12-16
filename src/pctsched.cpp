@@ -26,9 +26,19 @@
 #include <random>
 #include <string>
 #include <string_view>
+#include <sstream>
+#include <climits>
 
+#include <linux/perf_event.h>
+#include <sys/syscall.h>
+
+#include <map>
+#include <optional>
+
+#include "inspect.hpp"
 #include "launcher.hpp"
 #include "scheduler.hpp"
+#include "symbolize.hpp"
 #include "trace_format.hpp"
 
 #ifndef PCT_BPF_OBJ
@@ -60,9 +70,13 @@ struct Options {
     uint64_t seed = 0;
     bool run_seed_given = false;
     uint64_t run_seed = 0;
-    unsigned preempt_us = 20;   // 0 = no timer
+    long preempt_opt = -1;       // --preempt-us; -1 = auto (20 if no instruction steps, else 0)
+    unsigned preempt_us = 0;     // resolved
     unsigned starve_ms = 20;
-    uint64_t instr_period = 0;  // 0 = no instruction-count steps
+    uint64_t instr_period = 1000;  // 0 = no instruction-count steps
+    double k_quantile = 0.5;     // k = this quantile of recent runs' step counts
+    double quiesce_ms = 50;      // early hang detection; 0 = off
+    std::string json_path;
     bool stop_on_failure = false;
     bool allow_core = false;
     char **cmd = nullptr;
@@ -105,13 +119,18 @@ void usage(const char *prog) {
             "  --calib-runs N     calibration runs used to estimate K (default 5)\n"
             "  --seed S           session seed (default: from the clock)\n"
             "  --run-seed S       use this exact per-run seed for every run (replay a run)\n"
-            "  --preempt-us N     mean preemption-timer interval (default 20; 0 = off)\n"
+            "  --k-quantile Q     auto k = Q-quantile of recent runs' step counts\n"
+            "                     (default 0.5; 1 = the largest, the Phase 3 behaviour)\n"
+            "  --instr-period P   take a step every P user instructions retired by the\n"
+            "                     running thread (hardware counter; default 1000, 0 = off)\n"
+            "  --preempt-us N     mean preemption-timer interval (default: 0 with\n"
+            "                     instruction steps, else 20; 0 = off)\n"
             "  --starve-ms N      starvation guard threshold (default 20; 0 = off)\n"
-            "  --instr-period P   also take a step every P user instructions (hardware\n"
-            "                     counter on the target CPU; default 0 = off)\n"
             "running:\n"
             "  --runs N           run the command N times (default 1)\n"
             "  --timeout S        seconds before a run counts as a hang (default 5)\n"
+            "  --quiesce-ms N     end a run as a hang once every thread has sat in an\n"
+            "                     untimed futex wait this long (default 50; 0 = off)\n"
             "  --stop-on-failure  stop after the first failing run\n"
             "  --cpu N            CPU to pin the target to (default: last online CPU)\n"
             "  --slice-us N       time slice per dispatch in microseconds (default 5000)\n"
@@ -122,6 +141,7 @@ void usage(const char *prog) {
             "  --save WHICH       failures (default) | all | none\n"
             "  --ringbuf-mb N     ring buffer size, power of two (default %d)\n"
             "  --verbose          print details for every run\n"
+            "  --json PATH        write a machine-readable summary (failure buckets)\n"
             "  --obj PATH         BPF object (default: build dir pct.bpf.o)\n",
             prog, PCT_RINGBUF_DEFAULT_MB);
 }
@@ -167,7 +187,13 @@ bool parse_args(int argc, char **argv, Options &o) {
             o.run_seed = num(v);
             o.run_seed_given = true;
         } else if (a == "--preempt-us" && (v = next())) {
-            o.preempt_us = num(v);
+            o.preempt_opt = static_cast<long>(num(v));
+        } else if (a == "--k-quantile" && (v = next())) {
+            o.k_quantile = atof(v);
+        } else if (a == "--quiesce-ms" && (v = next())) {
+            o.quiesce_ms = atof(v);
+        } else if (a == "--json" && (v = next())) {
+            o.json_path = v;
         } else if (a == "--instr-period" && (v = next())) {
             o.instr_period = num(v);
         } else if (a == "--starve-ms" && (v = next())) {
@@ -253,12 +279,145 @@ void print_thread_table(const std::vector<pct_thread_info> &threads) {
     }
 }
 
+// ---- failure analysis ----
+
+// Absolute path of the program to run (argv[0] may be relative or on PATH).
+std::string find_exe(const char *cmd) {
+    auto resolve = [](const std::string &p) -> std::string {
+        char buf[PATH_MAX];
+        return realpath(p.c_str(), buf) ? std::string(buf) : std::string();
+    };
+    if (strchr(cmd, '/')) return resolve(cmd);
+    const char *path = getenv("PATH");
+    std::string dirs = path ? path : "/usr/bin:/bin";
+    size_t pos = 0;
+    while (pos <= dirs.size()) {
+        size_t end = dirs.find(':', pos);
+        if (end == std::string::npos) end = dirs.size();
+        std::string cand = dirs.substr(pos, end - pos) + "/" + cmd;
+        if (access(cand.c_str(), X_OK) == 0) return resolve(cand);
+        pos = end + 1;
+    }
+    return "";
+}
+
+// Can we count user instructions on `cpu`? (No PMU in many VMs.)
+bool pmu_available(int cpu) {
+    perf_event_attr a{};
+    a.size = sizeof(a);
+    a.type = PERF_TYPE_HARDWARE;
+    a.config = PERF_COUNT_HW_INSTRUCTIONS;
+    a.exclude_kernel = 1;
+    a.exclude_hv = 1;
+    a.disabled = 1;
+    int fd = static_cast<int>(syscall(SYS_perf_event_open, &a, -1, cpu, -1, PERF_FLAG_FD_CLOEXEC));
+    if (fd < 0) return false;
+    close(fd);
+    return true;
+}
+
+std::string sig_name(int sig) {
+    const char *abbrev = sigabbrev_np(sig);
+    return abbrev ? std::string("SIG") + abbrev : "signal " + std::to_string(sig);
+}
+
+struct Failure {
+    std::string signature;  // bucket key: stable across runs
+    std::string detail;     // human-readable, printed once per bucket
+};
+
+Failure analyze_crash(int sig, const pct_crash &c, Symbolizer &sym, const std::string &exe_base) {
+    Failure f;
+    f.signature = "crash " + sig_name(sig);
+    if (!c.valid) {
+        f.detail = "  (no stack: the fatal signal was not observed by the scheduler)\n";
+        return f;
+    }
+    std::vector<Frame> frames;
+    for (u32 i = 0; i < c.nr_frames && i < PCT_CRASH_FRAMES; i++) {
+        const pct_frame &pf = c.frames[i];
+        if (pf.status == 1) {
+            frames.push_back(sym.from_build_id(pf.build_id, pf.offset_or_ip, i > 0));
+        } else if (pf.status == 2) {  // no build-id available: raw address
+            Frame fr;
+            fr.file = "?";
+            fr.function = "?";
+            fr.vaddr = pf.offset_or_ip;
+            frames.push_back(fr);
+        }
+    }
+    // Signature: the innermost frames in the program itself (skipping libc's
+    // abort/raise machinery), else the innermost named frames anywhere.
+    std::vector<std::string> fns;
+    for (const Frame &fr : frames)
+        if (fr.known && fr.file == exe_base && fns.size() < 3) fns.push_back(fr.function);
+    if (fns.empty())
+        for (const Frame &fr : frames)
+            if (fr.known && fns.size() < 3) fns.push_back(fr.function);
+    for (size_t i = 0; i < fns.size(); i++) f.signature += (i ? " < " : " in ") + fns[i];
+
+    char b[160];
+    snprintf(b, sizeof(b), "  %s in thread %d (tid %d)", sig_name(c.sig).c_str(), c.ltid, c.tid);
+    f.detail = b;
+    if (c.sig == SIGSEGV || c.sig == SIGBUS) {
+        snprintf(b, sizeof(b), ", fault address 0x%llx", (unsigned long long)c.fault_addr);
+        f.detail += b;
+    }
+    f.detail += "\n";
+    for (size_t i = 0; i < frames.size() && i < 12; i++)
+        f.detail += "      " + frames[i].str() + "\n";
+    return f;
+}
+
+Failure analyze_hang(const std::optional<HangReport> &h, bool quiesced) {
+    Failure f;
+    if (!h) {
+        f.signature = "hang (not inspected)";
+        return f;
+    }
+    f.signature = "hang " + h->signature();
+    f.detail = std::string("  ") + (quiesced ? "detected early: every thread in an untimed futex wait\n"
+                                             : "hit the timeout\n");
+    std::istringstream in(h->describe());
+    std::string line;
+    while (std::getline(in, line)) f.detail += "  " + line + "\n";
+    return f;
+}
+
+// Failures grouped by signature.
+struct Bucket {
+    unsigned id = 0, count = 0, first_run = 0;
+    std::string signature, detail;
+    uint64_t seed = 0, k = 0;
+    pct_run_ctl ctl{};
+};
+
+uint64_t quantile(std::vector<uint64_t> v, double q) {
+    if (v.empty()) return 0;
+    std::sort(v.begin(), v.end());
+    size_t i = static_cast<size_t>(std::clamp(q, 0.0, 1.0) * (v.size() - 1) + 0.5);
+    return v[std::min(i, v.size() - 1)];
+}
+
+std::string json_escape(const std::string &s) {
+    std::string o;
+    for (char c : s) {
+        if (c == '"' || c == '\\') o += '\\', o += c;
+        else if (c == '\n') o += "\\n";
+        else if (static_cast<unsigned char>(c) < 0x20) o += ' ';
+        else o += c;
+    }
+    return o;
+}
+
 struct Session {
     Options &o;
     Scheduler &sched;
     SchedulerConfig sc;
     std::string command;
     LaunchOptions lo;
+    Symbolizer &sym;
+    std::string exe;
     uint64_t prev_threads = 0;
     bool ejected = false;
 };
@@ -268,6 +427,8 @@ struct RunRecord {
     pct_stats stats{};
     std::vector<pct_event> events;
     int64_t start_ns = 0;
+    pct_crash crash{};
+    std::optional<HangReport> hang;
 };
 
 // One run: install inputs, launch, collect stats and events.
@@ -277,7 +438,9 @@ bool do_run(Session &s, const pct_run_ctl &ctl, RunRecord &rec) {
         return false;
     }
     rec.start_ns = unix_now_ns();
-    rec.result = run_target(s.lo, [&] { s.sched.drain(); });
+    rec.result = run_target(
+        s.lo, [&] { s.sched.drain(); },
+        [&](pid_t pid) { rec.hang = inspect_hang(pid, s.sym, s.exe); });
     const pct_stats *st = s.sched.stats();
     if (!st) {
         fprintf(stderr, "error: reading stats: %s\n", strerror(errno));
@@ -285,6 +448,7 @@ bool do_run(Session &s, const pct_run_ctl &ctl, RunRecord &rec) {
     }
     rec.stats = *st;
     s.prev_threads = st->nr_threads;
+    if (rec.result.outcome == Outcome::Crash && !s.sched.crash(rec.crash)) rec.crash = {};
     rec.events = s.sched.take_events();
     std::sort(rec.events.begin(), rec.events.end(),
               [](const pct_event &a, const pct_event &b) { return a.seq < b.seq; });
@@ -329,6 +493,20 @@ int main(int argc, char **argv) {
     }
     if (!o.seed_given) o.seed = splitmix64(uint64_t(unix_now_ns()) ^ (uint64_t(getpid()) << 32));
 
+    std::string exe = find_exe(o.cmd[0]);
+    if (exe.empty()) {
+        fprintf(stderr, "error: cannot find program '%s'\n", o.cmd[0]);
+        return 1;
+    }
+    if (o.depth && o.instr_period && !pmu_available(o.cpu)) {
+        fprintf(stderr, "[pctsched] warning: no hardware instruction counter on CPU %d; "
+                        "using timer steps instead\n", o.cpu);
+        o.instr_period = 0;
+    }
+    o.preempt_us = o.preempt_opt >= 0 ? static_cast<unsigned>(o.preempt_opt) : o.instr_period ? 0 : 20;
+    Symbolizer sym;
+    sym.add_program(exe);
+
     libbpf_set_print(libbpf_print);
     Scheduler sched;
     SchedulerConfig sc;
@@ -355,31 +533,41 @@ int main(int argc, char **argv) {
     lo.timeout_s = o.timeout_s;
     lo.keep_aslr = o.keep_aslr;
     lo.allow_core = o.allow_core;
-    Session S{o, sched, sc, join_command(o.cmd), lo};
+    lo.quiesce_s = o.quiesce_ms / 1000.0;
+    Session S{o, sched, sc, join_command(o.cmd), lo, sym, exe};
+    std::string exe_base = exe.substr(exe.rfind('/') + 1);
 
     // ---- calibration: estimate k, the number of steps in a run ----
+    // k is how many steps the change points are drawn from. Runs vary in
+    // length; k is a quantile of recent runs' step counts (the median by
+    // default): taking the largest, as Phase 3 did, leaves change points past
+    // the end of most runs, where they never fire.
     bool auto_k = o.depth >= 2 && o.k == 0;
     uint64_t k = o.k;
+    std::vector<uint64_t> step_hist;
+    auto push_steps = [&](uint64_t n) {
+        step_hist.push_back(n);
+        if (step_hist.size() > 200) step_hist.erase(step_hist.begin());
+        k = std::max<uint64_t>(1, quantile(step_hist, o.k_quantile));
+    };
     if (auto_k) {
         unsigned calib_fail = 0;
         for (unsigned i = 0; i < std::max(1u, o.calib_runs); i++) {
             RunRecord rec;
             uint64_t cs = splitmix64(o.seed ^ 0xCA11B000ULL ^ i);
             if (!do_run(S, make_run_ctl(cs, 1, 0), rec)) return 1;  // no change points
-            k = std::max<uint64_t>(k, rec.stats.nr_steps);
+            push_steps(rec.stats.nr_steps);
             if (rec.result.outcome != Outcome::Ok) calib_fail++;
         }
-        k = std::max<uint64_t>(k, 1);
-        printf("[pctsched] calibrated k=%" PRIu64 " steps over %u runs (%u failed without "
-               "change points)\n",
-               k, std::max(1u, o.calib_runs), calib_fail);
+        printf("[pctsched] calibrated k=%" PRIu64 " steps (quantile %.2f of %u runs; %u failed "
+               "without change points)\n",
+               k, o.k_quantile, std::max(1u, o.calib_runs), calib_fail);
     }
 
     unsigned counts[5] = {};
+    std::map<std::string, Bucket> buckets;
+    unsigned early_hangs = 0;
     long first_failure = -1;
-    uint64_t first_failure_seed = 0;
-    pct_run_ctl first_failure_ctl{};
-    uint64_t first_failure_k = 0;
     uint64_t tot_switches = 0, tot_threads = 0, tot_events = 0, tot_steps = 0, tot_hits = 0;
     uint64_t tot_starved = 0, tot_wakeup_preempts = 0, tot_timer_steps = 0;
     uint64_t tot_kept_prev = 0, tot_serial = 0, tot_create_steps = 0;
@@ -400,9 +588,6 @@ int main(int argc, char **argv) {
         bool failed = r.outcome != Outcome::Ok;
         if (failed && first_failure < 0) {
             first_failure = run;
-            first_failure_seed = run_seed;
-            first_failure_ctl = ctl;
-            first_failure_k = k;
         }
 
         // seq is assigned only to records that made it into the ring buffer,
@@ -426,15 +611,43 @@ int main(int argc, char **argv) {
         dropped += st.nr_dropped;
         lost += run_lost;
 
+        Bucket *bucket = nullptr;
+        bool new_bucket = false;
+        if (failed && r.outcome != Outcome::SetupFailed) {
+            Failure f;
+            if (r.outcome == Outcome::Crash) f = analyze_crash(r.code, rec.crash, sym, exe_base);
+            else if (r.outcome == Outcome::Hang) f = analyze_hang(rec.hang, r.quiesced);
+            else f.signature = "exit " + std::to_string(r.code);
+            if (r.quiesced) early_hangs++;
+            auto [it, inserted] = buckets.try_emplace(f.signature);
+            bucket = &it->second;
+            if (inserted) {
+                new_bucket = true;
+                bucket->id = buckets.size();
+                bucket->signature = f.signature;
+                bucket->detail = f.detail;
+                bucket->first_run = run;
+                bucket->seed = run_seed;
+                bucket->k = k;
+                bucket->ctl = ctl;
+            }
+            bucket->count++;
+        }
+
         if (o.runs == 1 || o.verbose || failed) {
             printf("[run %u] %s", run, outcome_name(r.outcome));
             if (r.outcome == Outcome::Crash) printf(" (%s)", strsignal(r.code));
             if (r.outcome == Outcome::Error) printf(" (exit %d)", r.code);
+            if (r.outcome == Outcome::Hang && rec.hang)
+                printf(" (%s%s)", hang_kind_name(rec.hang->kind), r.quiesced ? ", early" : "");
             printf("  seed=0x%016" PRIx64 " k=%" PRIu64 " cps=%s steps=%llu hits=%llu "
                    "threads=%llu switches=%llu starved=%llu\n",
                    run_seed, k, cps_string(ctl).c_str(), (unsigned long long)st.nr_steps,
                    (unsigned long long)st.nr_change_points_hit, (unsigned long long)st.nr_threads,
                    (unsigned long long)st.nr_switches, (unsigned long long)st.nr_starved);
+            if (bucket) printf("  bug #%u%s: %s\n", bucket->id, new_bucket ? " (new)" : "",
+                               bucket->signature.c_str());
+            if (new_bucket && !bucket->detail.empty()) fputs(bucket->detail.c_str(), stdout);
             if (o.runs == 1 || o.verbose) print_thread_table(sched.threads(st.nr_threads));
         }
 
@@ -462,6 +675,7 @@ int main(int argc, char **argv) {
             h.nr_steps = st.nr_steps;
             h.nr_change_points_hit = st.nr_change_points_hit;
             h.instr_period = sc.instr_period;
+            if (bucket) snprintf(h.failure_sig, sizeof(h.failure_sig), "%s", bucket->signature.c_str());
             char name[64];
             snprintf(name, sizeof(name), "/run-%06u-%s.pcttrace", run, outcome_name(r.outcome));
             std::string err;
@@ -475,7 +689,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        if (auto_k) k = std::max<uint64_t>(k, st.nr_steps);  // k tracks the largest run seen
+        if (auto_k) push_steps(st.nr_steps);
         if (r.outcome == Outcome::SetupFailed) break;
         if (failed && o.stop_on_failure) break;
     }
@@ -501,14 +715,24 @@ int main(int argc, char **argv) {
                ", runner kept at slice end %" PRIu64 "\n",
                tot_starved, tot_wakeup_preempts, tot_kept_prev);
     }
-    if (first_failure > 0) {
-        printf("[pctsched] rerun the first failure with:\n  pctsched --depth %u --k %" PRIu64
-               " --run-seed 0x%016" PRIx64 " --preempt-us %u --instr-period %" PRIu64 " -- %s\n"
-               "  (change points %s; timer steps are wall-clock based, so a rerun is likely "
-               "but not certain to fail the same way)\n",
-               o.depth, first_failure_k, first_failure_seed, o.preempt_us, sc.instr_period,
-               S.command.c_str(),
-               cps_string(first_failure_ctl).c_str());
+    if (!buckets.empty()) {
+        std::vector<const Bucket *> bs;
+        for (auto &[sig, b] : buckets) bs.push_back(&b);
+        std::sort(bs.begin(), bs.end(), [](const Bucket *a, const Bucket *b) {
+            return a->count != b->count ? a->count > b->count : a->id < b->id;
+        });
+        printf("[pctsched] distinct failures: %zu (hangs detected early: %u)\n", bs.size(),
+               early_hangs);
+        for (const Bucket *b : bs) {
+            printf("  bug #%u  %ux  first at run %u: %s\n", b->id, b->count, b->first_run,
+                   b->signature.c_str());
+            printf("    rerun: pctsched --depth %u --k %" PRIu64 " --run-seed 0x%016" PRIx64
+                   " --instr-period %" PRIu64 " --preempt-us %u -- %s\n",
+                   o.depth, b->k, b->seed, sc.instr_period, o.preempt_us, S.command.c_str());
+        }
+        printf("  (reruns replay the same priorities and change points; steps are counted\n"
+               "   from hardware or timer events, so a rerun is likely, not certain, to fail\n"
+               "   the same way)\n");
     }
     if (!o.trace_dir.empty())
         printf("[pctsched] traces saved: %u in %s\n", traces_saved, o.trace_dir.c_str());
@@ -519,6 +743,31 @@ int main(int argc, char **argv) {
     if (fin && !S.ejected)
         printf("[pctsched] detached: %s, state now %s\n", exit_kind_name(fin->exit.kind),
                read_scx_state().c_str());
+
+    if (!o.json_path.empty()) {
+        if (FILE *j = fopen(o.json_path.c_str(), "w")) {
+            fprintf(j, "{\n  \"command\": \"%s\",\n  \"depth\": %u,\n  \"instr_period\": %" PRIu64
+                       ",\n  \"preempt_us\": %u,\n  \"k_quantile\": %g,\n  \"session_seed\": %" PRIu64
+                       ",\n  \"runs\": %u,\n  \"seconds\": %.3f,\n  \"ok\": %u, \"crash\": %u, "
+                       "\"hang\": %u, \"error\": %u, \"setup_failed\": %u,\n"
+                       "  \"first_failure\": %ld,\n  \"hit_rate\": %.4f,\n  \"buckets\": [",
+                    json_escape(S.command).c_str(), o.depth, sc.instr_period, o.preempt_us,
+                    o.k_quantile, o.seed, done, secs, counts[0], counts[1], counts[2], counts[3],
+                    counts[4], first_failure, done ? double(tot_hits) / done : 0.0);
+            bool first = true;
+            for (auto &[sig, b] : buckets) {
+                fprintf(j, "%s\n    {\"id\": %u, \"count\": %u, \"first_run\": %u, \"seed\": %" PRIu64
+                           ", \"k\": %" PRIu64 ", \"signature\": \"%s\"}",
+                        first ? "" : ",", b.id, b.count, b.first_run, b.seed, b.k,
+                        json_escape(sig).c_str());
+                first = false;
+            }
+            fprintf(j, "\n  ]\n}\n");
+            fclose(j);
+        } else {
+            fprintf(stderr, "error: writing %s: %s\n", o.json_path.c_str(), strerror(errno));
+        }
+    }
 
     bool ok = !S.ejected && wrong_cpu == 0 && no_ctx == 0 && counts[4] == 0;
     printf("[pctsched] %s\n", ok ? "PASS" : "FAIL");

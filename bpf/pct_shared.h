@@ -103,6 +103,33 @@ struct pct_run_ctl {
 };
 
 /* The only global in .bss: per-run inputs plus counters. */
+/*
+ * First fatal signal delivered to a target thread in a run: who, which
+ * signal, and its user stack as (build-id, file offset) pairs so userspace
+ * can symbolize it after the process is gone. Filled once per run.
+ */
+#define PCT_CRASH_FRAMES 32
+#define PCT_BUILD_ID_SIZE 20
+
+struct pct_frame {		/* layout of the kernel's struct bpf_stack_build_id */
+	s32 status;		/* 0 empty, 1 build-id + offset valid, 2 raw ip only */
+	unsigned char build_id[PCT_BUILD_ID_SIZE];
+	u64 offset_or_ip;
+};
+
+struct pct_crash {
+	u64 valid;		/* set once, by compare-and-swap */
+	s32 tid;
+	s32 ltid;
+	s32 sig;
+	s32 sig_code;
+	u32 nr_frames;
+	u32 _pad;
+	u64 fault_addr;
+	u64 ts_ns;
+	struct pct_frame frames[PCT_CRASH_FRAMES];
+};
+
 struct pct_stats {
 	struct pct_run_ctl ctl;
 	u64 nr_threads;		/* next logical thread ID to hand out */

@@ -66,7 +66,8 @@ const char *futex_op_name(uint64_t op) {
 size_t trace_header_size(uint32_t version) {
     switch (version) {
     case 2: return offsetof(TraceHeader, instr_period);
-    case 3: return sizeof(TraceHeader);
+    case 3: return offsetof(TraceHeader, failure_sig);
+    case 4: return sizeof(TraceHeader);
     default: return 0;
     }
 }

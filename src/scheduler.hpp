@@ -44,6 +44,9 @@ public:
     // points). Only safe when no target task is alive.
     bool reset(uint64_t nr_threads, const pct_run_ctl &ctl);
 
+    // The first fatal signal of the current run (valid == 0 if none).
+    bool crash(pct_crash &out);
+
     // Move everything currently in the ring buffer into `events_`.
     int drain();
     std::vector<pct_event> take_events();
@@ -53,7 +56,7 @@ private:
 
     bpf_object *obj_ = nullptr;
     bpf_map *bss_ = nullptr, *rodata_ = nullptr, *ops_ = nullptr;
-    bpf_map *thread_info_ = nullptr, *events_map_ = nullptr;
+    bpf_map *thread_info_ = nullptr, *events_map_ = nullptr, *crash_ = nullptr;
     bpf_link *ops_link_ = nullptr;
     bpf_link *instr_link_ = nullptr;
     int instr_fd_ = -1;
