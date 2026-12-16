@@ -477,6 +477,7 @@ struct Session {
     uint64_t prev_threads = 0;
     bool ejected = false;
     unsigned core_seq = 0;
+    bool want_core = true;  // off for calibration and reproduction reruns
 };
 
 struct RunRecord {
@@ -511,7 +512,8 @@ bool do_run(Session &s, const pct_run_ctl &ctl, RunRecord &rec) {
     hooks.on_spawn = [&](pid_t pid) { return s.sched.begin_target(pid); };
     hooks.on_hang = [&](pid_t pid) {
         rec.hang = inspect_hang(pid, s.sym, s.exe);
-        if (!s.o.core_dir.empty()) rec.core_path = write_core(s.o.core_dir, ++s.core_seq, pid);
+        if (s.want_core && !s.o.core_dir.empty())
+            rec.core_path = write_core(s.o.core_dir, ++s.core_seq, pid);
     };
     hooks.on_capture = [&](pid_t pid, const CrashPoint &cp) {
         rec.crash.valid = true;
@@ -519,7 +521,8 @@ bool do_run(Session &s, const pct_run_ctl &ctl, RunRecord &rec) {
         rec.crash.tid = cp.tid;
         rec.crash.fault_addr = cp.fault_addr;
         rec.crash.frames = stack_from_regs(pid, cp.ip, cp.sp, cp.bp, s.sym);
-        if (!s.o.core_dir.empty()) rec.core_path = write_core(s.o.core_dir, ++s.core_seq, pid);
+        if (s.want_core && !s.o.core_dir.empty())
+            rec.core_path = write_core(s.o.core_dir, ++s.core_seq, pid);
     };
     rec.result = run_target(s.lo, hooks);
     s.sched.end_target();
@@ -691,7 +694,14 @@ int main(int argc, char **argv) {
         if (step_hist.size() > 200) step_hist.erase(step_hist.begin());
         k = std::max<uint64_t>(1, quantile(step_hist, o.k_quantile));
     };
+    // Calibration and reproduction runs are measurements: no ptrace capture,
+    // no core files.
+    auto set_capture = [&](bool on) {
+        S.lo.capture = on && !o.core_dir.empty();
+        S.want_core = on;
+    };
     if (auto_k) {
+        set_capture(false);
         unsigned calib_fail = 0;
         for (unsigned i = 0; i < std::max(1u, o.calib_runs); i++) {
             RunRecord rec;
@@ -703,6 +713,7 @@ int main(int argc, char **argv) {
         printf("[pctsched] calibrated k=%" PRIu64 " steps (quantile %.2f of %u runs; %u failed "
                "without change points)\n",
                k, o.k_quantile, std::max(1u, o.calib_runs), calib_fail);
+        set_capture(true);
     }
 
     unsigned counts[5] = {};
@@ -791,9 +802,14 @@ int main(int argc, char **argv) {
                    run_seed, k, cps_string(ctl).c_str(), (unsigned long long)st.nr_steps,
                    (unsigned long long)st.nr_change_points_hit, (unsigned long long)st.nr_threads,
                    (unsigned long long)st.nr_switches, (unsigned long long)st.nr_starved);
-            if (!rec.core_path.empty())
+            if (!rec.core_path.empty()) {
                 printf("  core: %s\n    open with: gdb %s %s\n", rec.core_path.c_str(), exe.c_str(),
                        rec.core_path.c_str());
+                if (rec.crash.valid)
+                    printf("    the crashed thread is LWP %d: in gdb, 'info threads' then "
+                           "'thread <Id of LWP %d>'\n",
+                           static_cast<int>(rec.crash.tid), static_cast<int>(rec.crash.tid));
+            }
             if (bucket) printf("  bug #%u%s: %s\n", bucket->id, new_bucket ? " (new)" : "",
                                bucket->signature.c_str());
             if (new_bucket && !bucket->detail.empty()) fputs(bucket->detail.c_str(), stdout);
@@ -857,6 +873,7 @@ int main(int argc, char **argv) {
     };
     ReproResult repro_fail, repro_pass;
     if (o.reproduce && !S.ejected) {
+        set_capture(false);
         printf("\n[pctsched] reproduction: %zu failing and %zu passing seeds, %u reruns each\n",
                fail_samples.size(), pass_samples.size(), o.reproduce);
         for (auto *group : {&fail_samples, &pass_samples}) {
