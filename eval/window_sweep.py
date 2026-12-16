@@ -68,7 +68,7 @@ def cmd_baseline(args):
     args.out.write_text(json.dumps(out, indent=2) + "\n")
 
 
-LABEL = re.compile(r"^===== (\d+)x window w=(\d+)ns (\S+): ")
+LABEL = re.compile(r"^===== (\d+)x window w=(\d+)ns (\S+): (?!exit status)")
 RESULT = re.compile(r"^\[pctsched\] (\d+) runs in [\d.]+s: ok=(\d+) crash=(\d+) hang=(\d+) error=(\d+)")
 
 
