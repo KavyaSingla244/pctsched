@@ -95,6 +95,8 @@ SERIES = [
     ("default-pinned", "Linux default, one CPU", "#f47230"),
     ("pct-timer", "PCT, timer steps", "#00b894"),
     ("pct-instr", "PCT, instruction steps", "#f2a600"),
+    ("pct2-instr", "PCT on 2 CPUs", "#ee7fac"),
+    ("fifo2", "FIFO on 2 CPUs", "#008a17"),
 ]
 
 

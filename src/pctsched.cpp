@@ -77,6 +77,8 @@ struct Options {
     double k_quantile = 1.0;     // k = this quantile of recent runs' step counts (1 = largest)
     double quiesce_ms = 50;      // early hang detection; 0 = off
     std::string json_path;
+    unsigned nr_cpus = 1;        // --cpus N: the last N online CPUs (Phase 6)
+    std::vector<int> cpus;       // --cpu-list, or resolved from --cpu / --cpus
     bool instr_per_cpu = true;   // --instr-scope: cpu (default) or thread; see phase5.md
     unsigned reproduce = 0;      // rerun each sampled seed this many times
     unsigned reproduce_max = 10; // how many failing (and passing) seeds to sample
@@ -142,6 +144,9 @@ void usage(const char *prog) {
             "                     untimed futex wait this long (default 50; 0 = off)\n"
             "  --stop-on-failure  stop after the first failing run\n"
             "  --cpu N            CPU to pin the target to (default: last online CPU)\n"
+            "  --cpus N           multi-core mode: run the target on the last N CPUs,\n"
+            "                     the N highest-priority threads in parallel (max %d)\n"
+            "  --cpu-list A,B,..  multi-core mode on these CPUs\n"
             "  --slice-us N       time slice per dispatch in microseconds (default 5000)\n"
             "  --keep-aslr        do not disable address-space randomisation\n"
             "  --allow-core       let crashes write core dumps (default: core limit 0)\n"
@@ -162,7 +167,7 @@ void usage(const char *prog) {
             "                     core file is written here (hangs too); open it with\n"
             "                     gdb <program> <core>. Perturbs timing slightly.\n"
             "  --obj PATH         BPF object (default: build dir pct.bpf.o)\n",
-            prog, PCT_RINGBUF_DEFAULT_MB);
+            prog, PCT_MAX_CPUS, PCT_RINGBUF_DEFAULT_MB);
 }
 
 bool parse_args(int argc, char **argv, Options &o) {
@@ -177,6 +182,17 @@ bool parse_args(int argc, char **argv, Options &o) {
             return true;
         } else if (a == "--cpu" && (v = next())) {
             o.cpu = atoi(v);
+        } else if (a == "--cpus" && (v = next())) {
+            o.nr_cpus = num(v);
+        } else if (a == "--cpu-list" && (v = next())) {
+            std::string list = v;
+            size_t pos = 0;
+            while (pos < list.size()) {
+                size_t end = list.find(',', pos);
+                if (end == std::string::npos) end = list.size();
+                o.cpus.push_back(atoi(list.substr(pos, end - pos).c_str()));
+                pos = end + 1;
+            }
         } else if (a == "--slice-us" && (v = next())) {
             o.slice_us = num(v);
         } else if (a == "--runs" && (v = next())) {
@@ -601,7 +617,12 @@ int main(int argc, char **argv) {
         o.starve_ms = static_cast<unsigned>(h.starve_ns / 1'000'000);
         o.slice_us = static_cast<unsigned>(h.slice_ns / 1000);
         o.instr_per_cpu = h.version >= 5 ? !h.instr_per_thread : true;
-        if (o.cpu < 0) o.cpu = static_cast<int>(h.target_cpu);
+        if (o.cpus.empty() && o.cpu < 0) {
+            if (h.version >= 6 && h.nr_cpus > 1)
+                for (uint32_t i = 0; i < h.nr_cpus && i < PCT_MAX_CPUS; i++) o.cpus.push_back(h.cpus[i]);
+            else
+                o.cpu = static_cast<int>(h.target_cpu);
+        }
         replay_sig.assign(h.failure_sig, strnlen(h.failure_sig, sizeof(h.failure_sig)));
         printf("[pctsched] replaying %s: run %u of session 0x%016" PRIx64 ", outcome %s%s%s\n",
                o.replay_path.c_str(), h.run_index, h.session_seed,
@@ -610,11 +631,28 @@ int main(int argc, char **argv) {
     }
 
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-    if (o.cpu < 0) o.cpu = static_cast<int>(ncpu - 1);
-    if (o.cpu >= ncpu) {
-        fprintf(stderr, "error: --cpu %d but only %ld CPUs online\n", o.cpu, ncpu);
+    // Target CPU set: --cpu-list, else the last --cpus CPUs, else one CPU.
+    if (o.cpus.empty()) {
+        if (o.nr_cpus > 1) {
+            for (long c = ncpu - o.nr_cpus; c < ncpu; c++) o.cpus.push_back(static_cast<int>(c));
+        } else {
+            o.cpus.push_back(o.cpu >= 0 ? o.cpu : static_cast<int>(ncpu - 1));
+        }
+    }
+    o.cpu = o.cpus[0];
+    if (o.cpus.size() > PCT_MAX_CPUS || o.cpus.size() >= static_cast<size_t>(ncpu)) {
+        fprintf(stderr, "error: %zu target CPUs: at most %d, and fewer than the %ld online\n",
+                o.cpus.size(), PCT_MAX_CPUS, ncpu);
         return 2;
     }
+    for (int c : o.cpus) {
+        if (c < 0 || c >= ncpu) {
+            fprintf(stderr, "error: CPU %d but only %ld CPUs online\n", c, ncpu);
+            return 2;
+        }
+    }
+    std::string cpu_str;
+    for (int c : o.cpus) cpu_str += (cpu_str.empty() ? "" : ",") + std::to_string(c);
     if (geteuid() != 0) {
         fprintf(stderr, "error: loading a sched_ext scheduler needs root (CAP_BPF + CAP_SYS_ADMIN)\n");
         return 1;
@@ -635,7 +673,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "error: cannot find program '%s'\n", o.cmd[0]);
         return 1;
     }
-    if (o.depth && o.instr_period && !pmu_available(o.cpu)) {
+    bool pmu_ok = true;
+    for (int c : o.cpus) pmu_ok = pmu_ok && pmu_available(c);
+    if (o.depth && o.instr_period && !pmu_ok) {
         fprintf(stderr, "[pctsched] warning: no hardware instruction counter on CPU %d; "
                         "using timer steps instead\n", o.cpu);
         o.instr_period = 0;
@@ -649,6 +689,7 @@ int main(int argc, char **argv) {
     SchedulerConfig sc;
     sc.obj_path = o.obj_path;
     sc.target_cpu = o.cpu;
+    sc.cpus = o.cpus;
     sc.slice_ns = uint64_t{o.slice_us} * 1000;
     sc.ringbuf_mb = o.ringbuf_mb;
     sc.depth = o.depth;
@@ -657,9 +698,9 @@ int main(int argc, char **argv) {
     sc.instr_period = o.depth ? o.instr_period : 0;
     sc.instr_per_thread = !o.instr_per_cpu;
     if (!sched.load(sc) || !sched.attach()) return 1;
-    printf("[pctsched] attached: cpu=%d depth=%u preempt=%uus instr-period=%" PRIu64
+    printf("[pctsched] attached: cpu=%s depth=%u preempt=%uus instr-period=%" PRIu64
            " starve=%ums slice=%uus seed=0x%016" PRIx64 " runs=%u timeout=%.1fs aslr=%s\n",
-           o.cpu, o.depth, o.depth ? o.preempt_us : 0, sc.instr_period, o.starve_ms, o.slice_us,
+           cpu_str.c_str(), o.depth, o.depth ? o.preempt_us : 0, sc.instr_period, o.starve_ms, o.slice_us,
            o.seed, o.runs,
            o.timeout_s, o.keep_aslr ? "on" : "off");
 
@@ -668,6 +709,7 @@ int main(int argc, char **argv) {
     LaunchOptions lo;
     lo.argv = o.cmd;
     lo.cpu = o.cpu;
+    lo.cpus = o.cpus;
     lo.timeout_s = o.timeout_s;
     lo.keep_aslr = o.keep_aslr;
     lo.allow_core = o.allow_core;
@@ -731,7 +773,7 @@ int main(int argc, char **argv) {
     uint64_t tot_switches = 0, tot_threads = 0, tot_events = 0, tot_steps = 0, tot_hits = 0;
     uint64_t tot_starved = 0, tot_wakeup_preempts = 0, tot_timer_steps = 0;
     uint64_t tot_kept_prev = 0, tot_serial = 0, tot_create_steps = 0;
-    uint64_t tot_instr_steps = 0, tot_instr_ignored = 0;
+    uint64_t tot_instr_steps = 0, tot_instr_ignored = 0, tot_parallel = 0, tot_runs = 0;
     uint64_t wrong_cpu = 0, no_ctx = 0, dropped = 0, lost = 0;
     unsigned traces_saved = 0, done = 0;
     auto t0 = std::chrono::steady_clock::now();
@@ -762,6 +804,8 @@ int main(int argc, char **argv) {
         tot_starved += st.nr_starved;
         tot_wakeup_preempts += st.nr_wakeup_preempts;
         tot_kept_prev += st.nr_kept_prev;
+        tot_parallel += st.nr_parallel;
+        tot_runs += st.nr_runs;
         tot_serial += st.nr_serial_points;
         tot_create_steps += st.nr_create_steps;
         tot_instr_steps += st.nr_instr_steps;
@@ -825,6 +869,8 @@ int main(int argc, char **argv) {
             h.slice_ns = sc.slice_ns;
             h.seed = run_seed;
             h.target_cpu = o.cpu;
+            h.nr_cpus = static_cast<uint32_t>(o.cpus.size());
+            for (size_t i = 0; i < o.cpus.size() && i < PCT_MAX_CPUS; i++) h.cpus[i] = o.cpus[i];
             h.run_index = run;
             h.outcome = static_cast<int32_t>(r.outcome);
             h.outcome_code = r.code;
@@ -927,6 +973,9 @@ int main(int argc, char **argv) {
         printf("[pctsched] totals: starvation demotions %" PRIu64 ", wakeup preemptions %" PRIu64
                ", runner kept at slice end %" PRIu64 "\n",
                tot_starved, tot_wakeup_preempts, tot_kept_prev);
+        if (o.cpus.size() > 1)
+            printf("[pctsched] per run: %.1f of %.1f thread starts overlapped another target CPU\n",
+                   double(tot_parallel) / done, double(tot_runs) / done);
     }
     if (!buckets.empty()) {
         std::vector<const Bucket *> bs;
@@ -964,14 +1013,14 @@ int main(int argc, char **argv) {
                        ",\n  \"runs\": %u,\n  \"seconds\": %.3f,\n  \"ok\": %u, \"crash\": %u, "
                        "\"hang\": %u, \"error\": %u, \"setup_failed\": %u,\n"
                        "  \"first_failure\": %ld,\n  \"hit_rate\": %.4f,\n"
-                       "  \"instr_per_thread\": %d,\n"
+                       "  \"instr_per_thread\": %d,\n  \"nr_cpus\": %zu,\n"
                        "  \"reproduce\": {\"reruns\": %u, \"fail_same\": %u, \"fail_total\": %u, "
                        "\"fail_other\": %u, \"fail_passed\": %u, \"pass_same\": %u, \"pass_total\": %u},\n"
                        "  \"buckets\": [",
                     json_escape(S.command).c_str(), o.depth, sc.instr_period, o.preempt_us,
                     o.k_quantile, o.seed, done, secs, counts[0], counts[1], counts[2], counts[3],
                     counts[4], first_failure, done ? double(tot_hits) / done : 0.0,
-                    sc.instr_per_thread ? 1 : 0, o.reproduce, repro_fail.same, repro_fail.total,
+                    sc.instr_per_thread ? 1 : 0, o.cpus.size(), o.reproduce, repro_fail.same, repro_fail.total,
                     repro_fail.other_failure, repro_fail.passed, repro_pass.same, repro_pass.total);
             bool first = true;
             for (auto &[sig, b] : buckets) {

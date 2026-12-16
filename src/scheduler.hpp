@@ -17,7 +17,8 @@ namespace pct {
 
 struct SchedulerConfig {
     std::string obj_path;
-    int target_cpu = 0;
+    int target_cpu = 0;            // == cpus[0]
+    std::vector<int> cpus;         // target CPU set (Phase 6); empty = {target_cpu}
     uint64_t slice_ns = 5'000'000;
     unsigned ringbuf_mb = PCT_RINGBUF_DEFAULT_MB;  // power of two
     uint32_t depth = 0;            // 0 = FIFO
@@ -67,9 +68,9 @@ private:
     bpf_map *bss_ = nullptr, *rodata_ = nullptr, *ops_ = nullptr;
     bpf_map *thread_info_ = nullptr, *events_map_ = nullptr, *crash_ = nullptr;
     bpf_link *ops_link_ = nullptr;
-    bpf_link *instr_link_ = nullptr;
-    int instr_fd_ = -1;
-    int target_cpu_ = 0;
+    std::vector<bpf_link *> instr_links_;  // CPU-wide counters, one per target CPU
+    std::vector<int> instr_fds_;
+    std::vector<int> cpus_;
     uint64_t instr_period_ = 0;
     bool instr_per_thread_ = true;
     bpf_link *thread_link_ = nullptr;

@@ -55,13 +55,19 @@ bool Scheduler::load(const SchedulerConfig &c) {
     }
     std::vector<char> ro(static_cast<const char *>(ro_init),
                          static_cast<const char *>(ro_init) + ro_size);
+    cpus_ = c.cpus.empty() ? std::vector<int>{c.target_cpu} : c.cpus;
+    if (cpus_.size() > PCT_MAX_CPUS) {
+        fprintf(stderr, "error: at most %d target CPUs\n", PCT_MAX_CPUS);
+        return false;
+    }
     pct_config cfg{};
-    cfg.target_cpu = static_cast<u32>(c.target_cpu);
+    cfg.target_cpu = static_cast<u32>(cpus_[0]);
+    cfg.nr_cpus = static_cast<u32>(cpus_.size());
+    for (size_t i = 0; i < cpus_.size(); i++) cfg.cpus[i] = static_cast<u32>(cpus_[i]);
     cfg.slice_ns = c.slice_ns;
     cfg.depth = c.depth;
     cfg.preempt_ns = c.preempt_ns;
     cfg.starve_ns = c.starve_ns;
-    target_cpu_ = c.target_cpu;
     instr_period_ = c.instr_period;
     instr_per_thread_ = c.instr_per_thread;
     memcpy(ro.data(), &cfg, sizeof(cfg));
@@ -114,30 +120,35 @@ bool Scheduler::attach() {
         return false;
     }
     if (instr_period_ && !instr_per_thread_) {
-        // One counter for the whole target CPU, user-mode instructions only;
-        // the BPF program ignores overflows that hit non-target tasks.
-        perf_event_attr a{};
-        a.size = sizeof(a);
-        a.type = PERF_TYPE_HARDWARE;
-        a.config = PERF_COUNT_HW_INSTRUCTIONS;
-        a.sample_period = instr_period_;
-        a.exclude_kernel = 1;
-        a.exclude_hv = 1;
-        a.disabled = 1;
-        instr_fd_ = static_cast<int>(
-            syscall(SYS_perf_event_open, &a, -1, target_cpu_, -1, PERF_FLAG_FD_CLOEXEC));
-        if (instr_fd_ < 0) {
-            fprintf(stderr, "error: perf_event_open(instructions, cpu %d): %s\n", target_cpu_,
-                    strerror(errno));
-            return false;
-        }
+        // One counter per target CPU, user-mode instructions only; the BPF
+        // program ignores overflows that hit non-target tasks.
         bpf_program *prog = bpf_object__find_program_by_name(obj_, "on_instr_overflow");
-        instr_link_ = prog ? bpf_program__attach_perf_event(prog, instr_fd_) : nullptr;
-        if (!instr_link_) {
-            fprintf(stderr, "error: attach on_instr_overflow: %s\n", strerror(errno));
-            return false;
+        for (int cpu : cpus_) {
+            perf_event_attr a{};
+            a.size = sizeof(a);
+            a.type = PERF_TYPE_HARDWARE;
+            a.config = PERF_COUNT_HW_INSTRUCTIONS;
+            a.sample_period = instr_period_;
+            a.exclude_kernel = 1;
+            a.exclude_hv = 1;
+            a.disabled = 1;
+            int fd = static_cast<int>(
+                syscall(SYS_perf_event_open, &a, -1, cpu, -1, PERF_FLAG_FD_CLOEXEC));
+            if (fd < 0) {
+                fprintf(stderr, "error: perf_event_open(instructions, cpu %d): %s\n", cpu,
+                        strerror(errno));
+                return false;
+            }
+            instr_fds_.push_back(fd);
+            bpf_link *l = prog ? bpf_program__attach_perf_event(prog, fd) : nullptr;
+            if (!l) {
+                fprintf(stderr, "error: attach on_instr_overflow (cpu %d): %s\n", cpu,
+                        strerror(errno));
+                return false;
+            }
+            instr_links_.push_back(l);
+            ioctl(fd, PERF_EVENT_IOC_ENABLE, 0);
         }
-        ioctl(instr_fd_, PERF_EVENT_IOC_ENABLE, 0);
     }
     return true;
 }
@@ -183,14 +194,10 @@ void Scheduler::end_target() {
 
 void Scheduler::detach() {
     end_target();
-    if (instr_link_) {
-        bpf_link__destroy(instr_link_);
-        instr_link_ = nullptr;
-    }
-    if (instr_fd_ >= 0) {
-        close(instr_fd_);
-        instr_fd_ = -1;
-    }
+    for (bpf_link *l : instr_links_) bpf_link__destroy(l);
+    instr_links_.clear();
+    for (int fd : instr_fds_) close(fd);
+    instr_fds_.clear();
     if (ops_link_) {
         bpf_link__destroy(ops_link_);
         ops_link_ = nullptr;

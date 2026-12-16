@@ -6,6 +6,7 @@
 #include <sys/types.h>
 
 #include <functional>
+#include <vector>
 
 #include "trace_format.hpp"
 
@@ -13,7 +14,8 @@ namespace pct {
 
 struct LaunchOptions {
     char **argv = nullptr;
-    int cpu = 0;
+    int cpu = 0;               // target CPU (when `cpus` is empty)
+    std::vector<int> cpus;     // target CPU set (Phase 6)
     double timeout_s = 5.0;
     bool keep_aslr = false;
     int tick_ms = 5;

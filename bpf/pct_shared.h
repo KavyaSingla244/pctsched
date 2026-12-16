@@ -75,12 +75,17 @@ struct pct_event {
  * Session-wide settings, set by userspace before load (lives in .rodata, so
  * the verifier sees the values as constants).
  */
+#define PCT_MAX_CPUS 8
+
 struct pct_config {
-	u32 target_cpu;		/* every target thread runs here and only here */
+	u32 target_cpu;		/* cpus[0]; the only target CPU when nr_cpus == 1 */
 	u32 depth;		/* 0 = FIFO (Phase 1 behaviour), >= 1 = PCT */
 	u64 slice_ns;		/* time slice given to each dispatched thread */
 	u64 preempt_ns;		/* mean preemption-timer interval; 0 = no timer */
 	u64 starve_ns;		/* demote a thread running this long while others wait */
+	u32 nr_cpus;		/* target threads run on cpus[0..nr_cpus-1] (Phase 6) */
+	u32 _pad;
+	u32 cpus[PCT_MAX_CPUS];
 };
 
 /* One entry per logical thread ID in the thread_info array map. */
@@ -138,7 +143,7 @@ struct pct_stats {
 	u64 nr_dispatched;
 	u64 nr_runs;		/* ops.running() calls */
 	u64 nr_switches;	/* runs where a *different* target thread took over */
-	u64 nr_wrong_cpu;	/* runs observed off target_cpu: must stay 0 */
+	u64 nr_wrong_cpu;	/* runs observed off the target CPUs: must stay 0 */
 	u64 nr_no_ctx;		/* task storage missing: must stay 0 */
 	u64 nr_events;		/* events recorded this run (next seq) */
 	u64 nr_dropped;		/* ring buffer full: trace is incomplete */
@@ -155,8 +160,11 @@ struct pct_stats {
 	u64 nr_serial_points;	/* step points skipped: fewer than 2 live threads */
 	u64 nr_live;		/* target threads currently alive */
 	u64 fifo_seq;		/* enqueue counter for FIFO mode */
-	s64 cur_ltid1;		/* target thread on the CPU now, plus 1; 0 = none */
-	s64 last_ltid1;		/* logical thread that ran last, plus 1; 0 = none */
+	/* Per target CPU (index = slot in cfg.cpus): the target thread running
+	 * there now, and the one that ran there last, plus 1; 0 = none. */
+	s64 cur_ltid1[PCT_MAX_CPUS];
+	s64 last_ltid1[PCT_MAX_CPUS];
+	u64 nr_parallel;	/* ops.running() while another target CPU also ran a target thread */
 	struct scx_exit_record exit;
 };
 

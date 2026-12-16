@@ -89,6 +89,11 @@ void print_header(const Trace &t) {
         printf("timer:     %" PRIu64 "us mean   instr period: %" PRIu64 "   starve guard: %" PRIu64
                "ms   session seed: 0x%016" PRIx64 "\n",
                h.preempt_ns / 1000, h.instr_period, h.starve_ns / 1'000'000, h.session_seed);
+        if (h.version >= 6 && h.nr_cpus > 1) {
+            printf("cpus:      ");
+            for (uint32_t i = 0; i < h.nr_cpus && i < 8; i++) printf("%s%u", i ? "," : "", h.cpus[i]);
+            printf("  (multi-core mode)\n");
+        }
         if (h.failure_sig[0]) printf("failure:   %.*s\n", int(sizeof(h.failure_sig)), h.failure_sig);
     }
     if (!t.events.empty())

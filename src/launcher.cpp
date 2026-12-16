@@ -51,7 +51,8 @@ int pidfd_open_(pid_t pid) { return static_cast<int>(syscall(SYS_pidfd_open, pid
     close(gofd);
     cpu_set_t set;
     CPU_ZERO(&set);
-    CPU_SET(o.cpu, &set);
+    if (o.cpus.empty()) CPU_SET(o.cpu, &set);
+    for (int c : o.cpus) CPU_SET(c, &set);
     if (sched_setaffinity(0, sizeof(set), &set)) fail("sched_setaffinity");
     if (!o.keep_aslr && personality(ADDR_NO_RANDOMIZE) == -1) fail("personality");
     if (!o.allow_core) {

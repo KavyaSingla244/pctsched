@@ -30,6 +30,15 @@
  * Deviation from textbook PCT: steps are syscalls and timer ticks, not
  * individual instructions, and the timer is wall-clock based, so the
  * probabilistic bound holds over this coarser step model only.
+ *
+ * Phase 6 (multi-core): with cfg.nr_cpus > 1 the target runs on a set of
+ * CPUs that all pull from one priority-ordered DSQ, so the nr_cpus
+ * highest-priority runnable threads run in parallel. A higher-priority
+ * wakeup preempts the CPU running the lowest-priority target thread; a change
+ * point kicks the CPU of the thread it demotes. Real parallelism makes runs
+ * nondeterministic and PCT's bound no longer applies; what it adds is the
+ * overlap that single-CPU scheduling cannot create. With nr_cpus == 1 this
+ * is exactly the single-CPU scheduler.
  */
 #include "scx_common.h"
 #include "pct_shared.h"
@@ -48,6 +57,7 @@ char _license[] SEC("license") = "GPL";
 
 const volatile struct pct_config cfg = {
 	.target_cpu = 0,
+	.nr_cpus = 1,
 	.depth = 0,
 	.slice_ns = 5ULL * 1000 * 1000,
 	.preempt_ns = 0,
@@ -174,6 +184,41 @@ static u64 prio_of(s64 ltid)
 	return info ? info->prio : PCT_PRIO_INITIAL_MIN;
 }
 
+/* Index of `cpu` in cfg.cpus, or -1 if it is not a target CPU. */
+static __always_inline s32 cpu_slot(s32 cpu)
+{
+	u32 i;
+
+	for (i = 0; i < PCT_MAX_CPUS; i++) {
+		if (i >= cfg.nr_cpus)
+			break;
+		if (cfg.cpus[i] == (u32)cpu)
+			return i;
+	}
+	return -1;
+}
+
+/* Target thread running in a slot, or -1. */
+static __always_inline s64 slot_cur(s32 slot)
+{
+	if (slot < 0 || slot >= PCT_MAX_CPUS)
+		return -1;
+	return stats.cur_ltid1[slot & (PCT_MAX_CPUS - 1)] - 1;
+}
+
+static __always_inline void slot_set_cur(s32 slot, s64 ltid1)
+{
+	if (slot >= 0 && slot < PCT_MAX_CPUS)
+		stats.cur_ltid1[slot & (PCT_MAX_CPUS - 1)] = ltid1;
+}
+
+static __always_inline s32 slot_cpu(s32 slot)
+{
+	if (slot < 0 || slot >= PCT_MAX_CPUS)
+		return cfg.target_cpu;
+	return cfg.cpus[slot & (PCT_MAX_CPUS - 1)];
+}
+
 static void set_prio_from(bool nmi, s64 ltid, u64 prio, u32 reason, u64 step)
 {
 	struct pct_thread_info *info = info_of(ltid);
@@ -194,7 +239,7 @@ static void set_prio(s64 ltid, u64 prio, u32 reason, u64 step)
  * is one. Called from the syscall tracepoint (on the target CPU) and from the
  * preemption timer (any CPU), hence the atomic step counter.
  */
-static void take_step(s64 ltid, u32 source)
+static void take_step(s64 ltid, u32 source, s32 cpu)
 {
 	u32 n = stats.ctl.nr_change_points;
 	u64 step;
@@ -232,7 +277,7 @@ static void take_step(s64 ltid, u32 source)
 		set_prio_from(source == PCT_STEP_INSTR, ltid, cfg.depth - 1 - i,
 			      PCT_PRIO_R_CHANGE_POINT, step);
 		__sync_fetch_and_add(&stats.nr_change_points_hit, 1);
-		scx_bpf_kick_cpu(cfg.target_cpu, SCX_KICK_PREEMPT);
+		scx_bpf_kick_cpu(cpu, SCX_KICK_PREEMPT);
 		break;
 	}
 }
@@ -242,16 +287,31 @@ static void take_step(s64 ltid, u32 source)
 s32 BPF_STRUCT_OPS(pct_select_cpu, struct task_struct *p, s32 prev_cpu,
 		   u64 wake_flags)
 {
-	/* The launcher pins the target's affinity to this CPU too. */
-	return cfg.target_cpu;
+	u32 i;
+
+	/*
+	 * The launcher pins the target's affinity to the target CPUs. Which one
+	 * the wakeup lands on matters little (every target CPU pulls from the
+	 * shared DSQ); prefer a target CPU with no target thread running.
+	 */
+	if (cfg.nr_cpus <= 1)
+		return cfg.target_cpu;
+	for (i = 0; i < PCT_MAX_CPUS; i++) {
+		if (i >= cfg.nr_cpus)
+			break;
+		if (slot_cur(i) < 0)
+			return cfg.cpus[i];
+	}
+	return cpu_slot(prev_cpu) >= 0 ? prev_cpu : cfg.target_cpu;
 }
 
 void BPF_STRUCT_OPS(pct_enqueue, struct task_struct *p, u64 enq_flags)
 {
 	struct task_ctx *tctx = lookup_ctx(p);
 	s64 ltid = tctx ? tctx->ltid : -1;
-	s64 cur = stats.cur_ltid1 - 1;
-	u64 vtime, prio;
+	u64 vtime, prio, lowest = ~0ULL;
+	s32 victim = -1;
+	u32 i;
 
 	__sync_fetch_and_add(&stats.nr_enqueued, 1);
 
@@ -259,7 +319,14 @@ void BPF_STRUCT_OPS(pct_enqueue, struct task_struct *p, u64 enq_flags)
 		/* FIFO: order of enqueueing. */
 		vtime = __sync_fetch_and_add(&stats.fifo_seq, 1);
 		scx_bpf_dsq_insert_vtime(p, PCT_DSQ, cfg.slice_ns, vtime, enq_flags);
-		scx_bpf_kick_cpu(cfg.target_cpu, SCX_KICK_IDLE);
+		for (i = 0; i < PCT_MAX_CPUS; i++) {
+			if (i >= cfg.nr_cpus)
+				break;
+			if (slot_cur(i) < 0) {
+				scx_bpf_kick_cpu(cfg.cpus[i], SCX_KICK_IDLE);
+				break;
+			}
+		}
 		return;
 	}
 
@@ -268,12 +335,33 @@ void BPF_STRUCT_OPS(pct_enqueue, struct task_struct *p, u64 enq_flags)
 	vtime = (1ULL << 32) - prio;
 	scx_bpf_dsq_insert_vtime(p, PCT_DSQ, cfg.slice_ns, vtime, enq_flags);
 
-	/* Strict priority: a higher-priority wakeup preempts the runner. */
-	if (cur >= 0 && cur != ltid && prio > prio_of(cur)) {
+	/*
+	 * Strict priority over the CPU set: a target CPU with no target thread
+	 * just needs waking; otherwise a higher-priority wakeup preempts the
+	 * lowest-priority runner.
+	 */
+	for (i = 0; i < PCT_MAX_CPUS; i++) {
+		s64 cur;
+		u64 cp;
+
+		if (i >= cfg.nr_cpus)
+			break;
+		cur = slot_cur(i);
+		if (cur < 0) {
+			scx_bpf_kick_cpu(cfg.cpus[i], SCX_KICK_IDLE);
+			return;
+		}
+		if (cur == ltid)
+			continue;
+		cp = prio_of(cur);
+		if (cp < lowest) {
+			lowest = cp;
+			victim = i;
+		}
+	}
+	if (victim >= 0 && prio > lowest) {
 		__sync_fetch_and_add(&stats.nr_wakeup_preempts, 1);
-		scx_bpf_kick_cpu(cfg.target_cpu, SCX_KICK_PREEMPT);
-	} else {
-		scx_bpf_kick_cpu(cfg.target_cpu, SCX_KICK_IDLE);
+		scx_bpf_kick_cpu(slot_cpu(victim), SCX_KICK_PREEMPT);
 	}
 }
 
@@ -282,7 +370,7 @@ void BPF_STRUCT_OPS(pct_dispatch, s32 cpu, struct task_struct *prev)
 	struct task_ctx *pctx, *hctx;
 	struct task_struct *head;
 
-	if (cpu != cfg.target_cpu)
+	if (cpu_slot(cpu) < 0)
 		return;
 
 	/*
@@ -327,22 +415,37 @@ void BPF_STRUCT_OPS(pct_running, struct task_struct *p)
 	struct pct_thread_info *info;
 	struct task_ctx *tctx;
 
+	s32 slot = cpu_slot(bpf_get_smp_processor_id());
+	u32 i;
+
 	__sync_fetch_and_add(&stats.nr_runs, 1);
-	if (bpf_get_smp_processor_id() != cfg.target_cpu)
+	if (slot < 0)
 		__sync_fetch_and_add(&stats.nr_wrong_cpu, 1);
 
 	tctx = lookup_ctx(p);
 	if (!tctx)
 		return;
 	tctx->run_start_ns = bpf_ktime_get_ns();
-	stats.cur_ltid1 = tctx->ltid + 1;
 	emit(PCT_EV_RUNNING, tctx->ltid, p->pid, 0, 0);
+	if (slot < 0 || slot >= PCT_MAX_CPUS)
+		return;
+	slot_set_cur(slot, tctx->ltid + 1);
 
-	/* Single CPU: only one target thread runs at a time, no race here. */
-	if (stats.last_ltid1 != tctx->ltid + 1) {
-		if (stats.last_ltid1)
-			stats.nr_switches++;
-		stats.last_ltid1 = tctx->ltid + 1;
+	/* Another target CPU running a target thread right now: true overlap. */
+	for (i = 0; i < PCT_MAX_CPUS; i++) {
+		if (i >= cfg.nr_cpus)
+			break;
+		if (i != (u32)slot && slot_cur(i) >= 0) {
+			__sync_fetch_and_add(&stats.nr_parallel, 1);
+			break;
+		}
+	}
+
+	/* Each slot is only written from its own CPU, so no race here. */
+	if (stats.last_ltid1[slot & (PCT_MAX_CPUS - 1)] != tctx->ltid + 1) {
+		if (stats.last_ltid1[slot & (PCT_MAX_CPUS - 1)])
+			__sync_fetch_and_add(&stats.nr_switches, 1);
+		stats.last_ltid1[slot & (PCT_MAX_CPUS - 1)] = tctx->ltid + 1;
 	}
 
 	info = info_of(tctx->ltid);
@@ -358,8 +461,12 @@ void BPF_STRUCT_OPS(pct_stopping, struct task_struct *p, bool runnable)
 	tctx = lookup_ctx(p);
 	if (!tctx)
 		return;
-	if (stats.cur_ltid1 == tctx->ltid + 1)
-		stats.cur_ltid1 = 0;
+	{
+		s32 slot = cpu_slot(bpf_get_smp_processor_id());
+
+		if (slot_cur(slot) == tctx->ltid)
+			slot_set_cur(slot, 0);
+	}
 	emit(PCT_EV_STOPPING, tctx->ltid, p->pid, runnable, 0);
 
 	info = info_of(tctx->ltid);
@@ -467,8 +574,13 @@ void BPF_STRUCT_OPS(pct_enable, struct task_struct *p)
 	 * classic use-before-initialisation order violation). ops.enable() runs
 	 * in the parent's context during fork.
 	 */
-	if (cfg.depth > 0 && stats.cur_ltid1 > 0 && stats.cur_ltid1 - 1 != ltid)
-		take_step(stats.cur_ltid1 - 1, PCT_STEP_CREATE);
+	if (cfg.depth > 0) {
+		struct task_ctx *parent = bpf_task_storage_get(&task_ctxs,
+				bpf_get_current_task_btf(), 0, 0);
+
+		if (parent && parent->ltid >= 0 && parent->ltid != (s64)ltid)
+			take_step(parent->ltid, PCT_STEP_CREATE, bpf_get_smp_processor_id());
+	}
 }
 
 void BPF_STRUCT_OPS(pct_disable, struct task_struct *p)
@@ -478,8 +590,12 @@ void BPF_STRUCT_OPS(pct_disable, struct task_struct *p)
 	if (tctx && tctx->ltid >= 0) {
 		__sync_fetch_and_sub(&stats.nr_live, 1);
 		emit(PCT_EV_EXIT, tctx->ltid, p->pid, 0, 0);
-		if (stats.cur_ltid1 == tctx->ltid + 1)
-			stats.cur_ltid1 = 0;
+		for (u32 i = 0; i < PCT_MAX_CPUS; i++) {
+			if (i >= cfg.nr_cpus)
+				break;
+			if (slot_cur(i) == tctx->ltid)
+				slot_set_cur(i, 0);
+		}
 		tctx->ltid = -1;
 	}
 }
@@ -488,11 +604,13 @@ void BPF_STRUCT_OPS(pct_disable, struct task_struct *p)
 
 static int preempt_timer_cb(void *map, int *key, struct bpf_timer *timer)
 {
-	s64 cur = stats.cur_ltid1;
+	/* One target CPU per firing, chosen at random: its runner takes the step. */
+	s32 slot = cfg.nr_cpus > 1 ? xorshift64(&stats.ctl.rng_timer) % cfg.nr_cpus : 0;
+	s64 cur = slot_cur(slot);
 	u64 next;
 
-	if (cur > 0)
-		take_step(cur - 1, PCT_STEP_TIMER);
+	if (cur >= 0)
+		take_step(cur, PCT_STEP_TIMER, slot_cpu(slot));
 
 	/* Uniform in [mean/2, 3*mean/2]. */
 	next = cfg.preempt_ns / 2 + xorshift64(&stats.ctl.rng_timer) % (cfg.preempt_ns + 1);
@@ -563,7 +681,7 @@ int BPF_PROG(on_sys_enter, struct pt_regs *regs, long id)
 	if (id == SYS_FUTEX_NR)
 		emit(PCT_EV_FUTEX_ENTER, tctx->ltid, tid,
 		     BPF_CORE_READ(regs, di), BPF_CORE_READ(regs, si));
-	take_step(tctx->ltid, PCT_STEP_SYSCALL);
+	take_step(tctx->ltid, PCT_STEP_SYSCALL, bpf_get_smp_processor_id());
 	return 0;
 }
 
@@ -639,8 +757,8 @@ int BPF_PROG(on_signal_deliver, int sig, struct kernel_siginfo *info, struct k_s
 /*
  * Attached by userspace (--instr-period P) to one hardware counter on the
  * target CPU that counts user-mode instructions only and overflows every P.
- * Runs in NMI context: no task storage, no locks. On one CPU the running
- * target thread is stats.cur_ltid1; overflows while anything else runs there
+ * Runs in NMI context: no task storage, no locks. The running target thread
+ * of this CPU is its stats.cur_ltid1 slot; overflows while anything else runs there
  * (another process's user code) are ignored. A change point here calls
  * scx_bpf_kick_cpu(), which only sets a bit and queues irq_work, so the
  * preemption lands a few microseconds later at that point in user code.
@@ -649,9 +767,10 @@ SEC("perf_event")
 int on_instr_overflow(struct bpf_perf_event_data *ctx)
 {
 	struct pct_thread_info *info;
-	s64 cur = stats.cur_ltid1 - 1;
+	s32 cpu = bpf_get_smp_processor_id();
+	s64 cur = slot_cur(cpu_slot(cpu));
 
-	if (cur < 0 || bpf_get_smp_processor_id() != cfg.target_cpu) {
+	if (cur < 0) {
 		__sync_fetch_and_add(&stats.nr_instr_ignored, 1);
 		return 0;
 	}
@@ -660,7 +779,7 @@ int on_instr_overflow(struct bpf_perf_event_data *ctx)
 		__sync_fetch_and_add(&stats.nr_instr_ignored, 1);
 		return 0;
 	}
-	take_step(cur, PCT_STEP_INSTR);
+	take_step(cur, PCT_STEP_INSTR, cpu);
 	return 0;
 }
 

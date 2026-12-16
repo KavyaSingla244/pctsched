@@ -265,8 +265,41 @@ run() {  # run <label> <timeout-seconds> <command...>
                 -ex 'thread apply all bt 8' "$exe" "$core" 2>&1 | grep -v '^\[New LWP' | head -60
         done
         ;;
+    phase6)
+        PCT="$ROOT/build/pctsched"
+        BENCH="$ROOT/build/bench"
+        JS="$LOGDIR/json-phase6"
+        rm -rf "$JS"
+        mkdir -p "$JS"
+        # 1. Single-CPU regression (must match phase5: ~37% and ~64%).
+        run "500x order_violation 1cpu" 900 "$PCT" --seed 1 --runs 500 --timeout 1 --save none \
+            -- "$BENCH/order_violation"
+        run "300x window_race w=10000ns 1cpu" 900 "$PCT" --seed 1 --runs 300 --timeout 2 --save none \
+            -- "$BENCH/window_race" 10000
+        # 2. Race-window sweep on 2 CPUs: PCT (depth 3) and plain FIFO (depth 0).
+        for w in 0 100 300 1000 3000 10000 100000; do
+            run "300x window w=${w}ns pct2-instr" 900 "$PCT" --seed 1 --cpus 2 --runs 300 --timeout 2 \
+                --save none -- "$BENCH/window_race" $w
+            run "300x window w=${w}ns fifo2" 900 "$PCT" --seed 1 --cpus 2 --depth 0 --runs 300 --timeout 2 \
+                --save none -- "$BENCH/window_race" $w
+        done
+        # 3. Every benchmark on 2 and 4 CPUs.
+        for n in 2 4; do
+            for prog in lost_update toctou order_violation double_free abba_deadlock lost_wakeup; do
+                run "500x $prog ${n}cpu" 900 "$PCT" --seed 1 --cpus $n --runs 500 --timeout 1 \
+                    --save none --json "$JS/$prog-${n}cpu.json" -- "$BENCH/$prog"
+            done
+            run "200x spin_wait ${n}cpu"       300 "$PCT" --seed 1 --cpus $n --runs 200 --timeout 1 \
+                --save none -- "$BENCH/spin_wait"
+            run "100x contended_mutex ${n}cpu" 600 "$PCT" --seed 1 --cpus $n --runs 100 --timeout 2 \
+                --save none -- "$BENCH/contended_mutex"
+        done
+        # 4. Supervisor on 2 CPUs: a deadlock is still classified.
+        run "3x hang_targets deadlock 2cpu" 60 "$PCT" --seed 1 --cpus 2 --runs 3 --timeout 1 \
+            --save none -- "$ROOT/build/hang_targets" deadlock
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6)"
         exit 2
         ;;
     esac
