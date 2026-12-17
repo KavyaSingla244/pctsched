@@ -98,7 +98,14 @@ CORE=$(ls "$OUT"/core/core-* 2>/dev/null | head -1)
 if [ -n "$CORE" ]; then
     echo
     gdb -q -batch -ex 'set debuginfod enabled off' -ex 'info threads' -ex 'thread apply all bt 6' \
-        -ex 'print cfg' "$BIN" "$CORE" 2>&1 | grep -vE '^\[New LWP|^warning: Can.t open file|^Downloading'
+        -ex 'print cfg' "$BIN" "$CORE" 2>&1 \
+        | grep -vE '^\[New LWP|^warning: Can.t open file|^warning: [0-9]+\s|^Downloading|^\[Thread debugging|^Using host libthread_db'
+    if [ "$PROG" = order_violation ]; then
+        echo
+        echo "${bold}-> the worker (thread 2) faulted at line 13 reading cfg->verbose with cfg == NULL"
+        echo "   (fault address 0x0); main (thread 1) has since stored cfg and is waiting in"
+        echo "   pthread_join, which is why 'print cfg' now shows a pointer: the store came too late.${off}"
+    fi
     echo
     echo "${dim}interactive: gdb $BIN $CORE${off}"
 else
