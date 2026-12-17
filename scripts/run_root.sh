@@ -325,8 +325,12 @@ run() {  # run <label> <timeout-seconds> <command...>
         rm -rf "$LOGDIR/overhead"
         run "overhead (interleaved)" 1800 $NOSLEEP python3 "$ROOT/eval/overhead.py" run
         ;;
+    demo)
+        # The live demo, end to end without pauses (outputs in demo/out).
+        run "demo" 600 "$ROOT/scripts/demo.sh"
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume, overhead)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume, overhead, demo)"
         exit 2
         ;;
     esac
