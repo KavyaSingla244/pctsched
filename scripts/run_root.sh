@@ -329,8 +329,24 @@ run() {  # run <label> <timeout-seconds> <command...>
         # The live demo, end to end without pauses (outputs in demo/out).
         run "demo" 600 "$ROOT/scripts/demo.sh"
         ;;
+    realapps|realapps-resume)
+        # Real-application bugs, equal time per tool (~85 min). The user asked
+        # for rr's AMD Zen workaround (SpecLockMap off, rr's own script); it is
+        # reset at the end and does not survive a reboot.
+        ZEN=/usr/share/doc/rr/examples/zen_workaround.py
+        echo "rr Zen workaround: $(python3 "$ZEN" 2>&1 | tail -1); check: $(python3 "$ZEN" --check 2>&1 | tail -1)"
+        if [ "$TASK" = realapps ]; then
+            rm -rf "$LOGDIR/realapps" "$LOGDIR/realapps-check"
+            run "realapps check" 900 python3 "$ROOT/eval/realapps.py" run --budget-scale 0.03 \
+                --out "$LOGDIR/realapps-check" --tools rr-chaos,pct-d3,pct-2cpu
+            run "realapps" 10800 $NOSLEEP python3 "$ROOT/eval/realapps.py" run
+        else
+            run "realapps (resume)" 10800 $NOSLEEP python3 "$ROOT/eval/realapps.py" run --resume
+        fi
+        echo "rr Zen workaround reset: $(python3 "$ZEN" --reset 2>&1 | tail -1)"
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume, overhead, demo)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume, overhead, demo, realapps, realapps-resume)"
         exit 2
         ;;
     esac
