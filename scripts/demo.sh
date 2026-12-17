@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Live demo, five acts, about one minute without pauses:
-#   1. Linux's scheduler runs a buggy program 1000 times and never sees the bug.
+#   1. Linux's scheduler runs a buggy program 1000 times and (almost) never sees the bug.
 #   2. pctsched finds it within a few runs.
 #   3. The failing run's schedule, as text and as a Perfetto timeline.
 #   4. Replaying that run from its trace fails the same way every time.
@@ -67,7 +67,7 @@ act "2. pctsched: PCT on one CPU, stop at the first failure" \
     "Random thread priorities plus d-1 priority change points per run (PCT, depth 3)."
 t=$(now)
 "$PCT" --seed 2026 --runs 1000 --stop-on-failure --timeout 1 --trace-dir "$OUT/traces" -- "$BIN" \
-    2>&1 | grep -vE '^\[pctsched\] (detached|attached|invariants|trace completeness|totals|per run)|^  \(reruns|^   from hardware'
+    2>&1 | grep -vE '^\[pctsched\] (detached|attached|invariants|trace completeness|totals|per run)|^  \(reruns|^   from hardware|^   the same way\)'
 TR=$(ls "$OUT"/traces/*.pcttrace 2>/dev/null | head -1)
 echo
 if [ -z "$TR" ]; then
@@ -91,8 +91,9 @@ act "4. Replay the failing run from its trace, 10 times" \
 "$PCT" --replay "$TR" --runs 10 --save none 2>&1 | grep -E '^\[run [0-9]+\]|replay: '
 pause
 
-act "5. Replay once more and stop the program at the crash; open it in GDB"
-"$PCT" --replay "$TR" --runs 1 --save none --core-dir "$OUT/core" 2>&1 | grep -E 'core: |SIGSEGV in thread|^      [a-z_]+\+0x|replay: '
+act "5. Replay under ptrace until it crashes again, stop it there, open it in GDB" \
+    "ptrace shifts timing a little, so this may take a few replays."
+"$PCT" --replay "$TR" --runs 20 --stop-on-failure --save none --core-dir "$OUT/core" 2>&1 | grep -E 'core: |SIGSEGV in thread|^      [a-z_]+\+0x|replay: '
 CORE=$(ls "$OUT"/core/core-* 2>/dev/null | head -1)
 if [ -n "$CORE" ]; then
     echo

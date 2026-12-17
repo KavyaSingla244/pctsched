@@ -44,7 +44,7 @@ timeouts, JSON output, reproduction checks).
 ```bash
 sudo scripts/demo.sh --pause
 ```
-Linux's scheduler runs a buggy program 1000 times without failing; pctsched finds
+Linux's scheduler runs a buggy program 1000 times and rarely (if ever) fails; pctsched finds
 the bug in a few runs, shows the schedule, replays it, and opens the crash in GDB.
 
 ## Evaluation
