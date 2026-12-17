@@ -31,6 +31,10 @@ finish() {
 }
 trap finish EXIT
 
+# Long evaluations: hold off suspend (and the lid switch) while they run; the
+# lock is released when the command exits.
+NOSLEEP="systemd-inhibit --what=sleep:idle:handle-lid-switch --who=run_root.sh --why=evaluation-run"
+
 run() {  # run <label> <timeout-seconds> <command...>
     local label="$1" t="$2"; shift 2
     echo "===== $label: $* (timeout ${t}s)"
@@ -306,10 +310,17 @@ run() {  # run <label> <timeout-seconds> <command...>
         # 1-minute pipeline check of the root-only tools first.
         run "phase7 check" 600 python3 "$ROOT/eval/phase7.py" run --quick --out "$LOGDIR/phase7-check" \
             --tools rr-chaos,pct-d3,pct-2cpu --only lazy01_bad,deadlock01_bad,stack_bad,account_ok
-        run "phase7 evaluation" 10800 python3 "$ROOT/eval/phase7.py" run
+        run "phase7 evaluation" 10800 $NOSLEEP python3 "$ROOT/eval/phase7.py" run
+        ;;
+    phase7-resume)
+        # Continue an interrupted phase7 run: keeps finished cells in
+        # logs/phase7, reruns missing ones and any a system suspend hit.
+        run "phase7 check" 600 python3 "$ROOT/eval/phase7.py" run --quick --out "$LOGDIR/phase7-check" \
+            --tools pct-d3 --only lazy01_bad,deadlock01_bad
+        run "phase7 evaluation (resume)" 10800 $NOSLEEP python3 "$ROOT/eval/phase7.py" run --resume
         ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume)"
         exit 2
         ;;
     esac

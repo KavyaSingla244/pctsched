@@ -28,6 +28,7 @@ import argparse
 import json
 import math
 import os
+import platform
 import random
 import resource
 import shutil
@@ -206,6 +207,33 @@ def reproduce(name, path, seed):
     return {"runs": j["runs"], "fails": j["runs"] - j["ok"], **j["reproduce"]}
 
 
+def interrupted_cells(out):
+    """Cells written before cells recorded their own suspend time, that a
+    system suspend interrupted: their file appeared much later than the
+    previous cell's, by more than the cell's own (monotonic) running time."""
+    files = sorted(out.glob("*--*.json"), key=lambda f: f.stat().st_mtime)
+    bad, prev = set(), None
+    for f in files:
+        r = json.loads(f.read_text())
+        if prev is not None and "suspended_s" not in r and not f.name.startswith("reproduce--"):
+            own = r.get("wall_seconds", r.get("seconds", 0))
+            if f.stat().st_mtime - prev > own + 60:
+                bad.add(f.name)
+        prev = f.stat().st_mtime
+    return bad
+
+
+def cell_done(f, interrupted):
+    if not f.exists():
+        return False
+    r = json.loads(f.read_text())
+    if r is None:
+        return False
+    if "suspended_s" in r:
+        return r["suspended_s"] < 5
+    return f.name not in interrupted
+
+
 def cmd_run(args):
     global OUT
     OUT = args.out
@@ -213,6 +241,10 @@ def cmd_run(args):
         sys.exit("pctsched and rr tools need root: run through scripts/run_root.sh phase7")
     OUT.mkdir(parents=True, exist_ok=True)
     budget = QUICK if args.quick else RUNS
+    interrupted = interrupted_cells(OUT) if args.resume else set()
+    if args.resume:
+        print(f"[phase7] resuming; rerunning {len(interrupted)} cells a suspend interrupted: "
+              f"{', '.join(sorted(interrupted)) or '-'}", flush=True)
     progs = [b for b in benchmarks() if not args.only or b[0] in args.only]
     print(f"[phase7] {len(progs)} programs ({sum(b[2] for b in progs)} with a known bug), "
           f"tools: {', '.join(args.tools)}", flush=True)
@@ -231,13 +263,21 @@ def cmd_run(args):
         t_tool = time.monotonic()
         try:
             for bi, (name, path, buggy) in enumerate(progs):
+                if args.resume and cell_done(OUT / f"{tool}--{name}.json", interrupted):
+                    continue
                 n = budget["buggy" if buggy else "ok"][k]
+                # CLOCK_MONOTONIC stops during a system suspend, wall time doesn't:
+                # the difference says whether a suspend hit this cell.
+                w0, m0 = time.time(), time.monotonic()
                 if k == "pct":
                     seed = 1_000_000 * (ti + 1) + 1000 * bi
                     r = cell_pct(name, path, tool, n, CAP_S[k], seed, None)
                 else:
                     r = cell_native(name, path, tool, n, CAP_S[k], None)
-                r.update({"tool": tool, "bench": name, "buggy": buggy})
+                r.update({"tool": tool, "bench": name, "buggy": buggy, "kernel": platform.release(),
+                          "suspended_s": round((time.time() - w0) - (time.monotonic() - m0), 1)})
+                if r["suspended_s"] >= 5:
+                    r["notes"].append(f"system suspended {r['suspended_s']:.0f} s during this cell")
                 (OUT / f"{tool}--{name}.json").write_text(json.dumps(r))
                 fails = sum(c in "CHE" for c in r["outcomes"])
                 ff = next((i + 1 for i, c in enumerate(r["outcomes"]) if c in "CHE"), "-")
@@ -254,6 +294,8 @@ def cmd_run(args):
     if args.reproduce and "pct-d3" in args.tools:
         for bi, (name, path, buggy) in enumerate(progs):
             f = OUT / f"pct-d3--{name}.json"
+            if args.resume and cell_done(OUT / f"reproduce--{name}.json", set()):
+                continue
             if not buggy or not f.exists():
                 continue
             if not any(c in "CHE" for c in json.loads(f.read_text())["outcomes"]):
@@ -529,6 +571,8 @@ def main():
     r.add_argument("--only", type=lambda s: s.split(","), default=None)
     r.add_argument("--no-reproduce", dest="reproduce", action="store_false")
     r.add_argument("--out", type=Path, default=OUT)
+    r.add_argument("--resume", action="store_true",
+                   help="keep finished cells in --out; rerun missing ones and any a suspend interrupted")
     p = sub.add_parser("report")
     p.add_argument("--out", type=Path, default=OUT)
     p.add_argument("--md", type=Path)
