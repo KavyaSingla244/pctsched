@@ -60,7 +60,7 @@ All 12 easy bugs were found by every tool.
    97% (order_violation), 93% (lazy01), 82% (token_ring), 60% (account_bad) of reruns;
    100% for the always-failing programs. No rerun ever produced a *different* failure.
    Passing seeds pass again 90–100%.
-6. **False alarms:** none from pctsched or the native runs across ~110k runs of bug-free
+6. **False alarms:** none from pctsched or the native runs across ~37k runs of bug-free
    programs. rr chaos mode crashed `sync02_ok` once in 50 runs, which no other tool did
    in thousands; rr warns it is unreliable on Zen CPUs without the SpecLockMap
    workaround, so this is counted as an rr error.
