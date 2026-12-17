@@ -319,8 +319,14 @@ run() {  # run <label> <timeout-seconds> <command...>
             --tools pct-d3 --only lazy01_bad,deadlock01_bad
         run "phase7 evaluation (resume)" 10800 $NOSLEEP python3 "$ROOT/eval/phase7.py" run --resume
         ;;
+    overhead)
+        # Per-run cost with every tool interleaved on the same programs, so a
+        # power/frequency change hits all tools alike. About 6 minutes.
+        rm -rf "$LOGDIR/overhead"
+        run "overhead (interleaved)" 1800 $NOSLEEP python3 "$ROOT/eval/overhead.py" run
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume, overhead)"
         exit 2
         ;;
     esac
