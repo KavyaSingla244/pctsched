@@ -67,13 +67,10 @@ All 12 easy bugs were found by every tool.
 
 ## Caveats
 
-- **Per-run cost / overhead is not reliable in this run.** pctsched's per-run time
-  changed from ~1.9 ms to ~4.4 ms in the middle of one tool pass (20:22:50, same
-  kernel and process), i.e. the machine's power/frequency state changed. Cells measured
-  in different states are compared in the overhead table, so the ×-slowdowns there
-  (pctsched 0.8–1.3×, stress-ng 2.8×, rr 24×) are indicative only; rr's ~80–100 ms per
-  run is clearly the most expensive. The bug-finding *rates* are not affected.
-  A clean overhead measurement needs tools interleaved on the same program back to back.
+- **Per-run cost in the tables above is not comparable across tools:** cells were
+  measured under different power states (pctsched went from ~1.9 to ~4.4 ms per run
+  mid-pass). Use the interleaved measurement below instead. The bug-finding *rates*
+  are not affected.
 - **Two sessions, two kernels.** The first run (7.0.0-34) was suspended for hours
   (lid closed) and then the machine went down; 346 cells were kept, 12 that a suspend
   interrupted were rerun, and the remaining 130 + reproduction ran on 7.0.0-44 (each
@@ -84,3 +81,30 @@ All 12 easy bugs were found by every tool.
 - **Time-to-bug curve** is derived: expected bugs found within t = Σ 1−(1−p)^(t/c)
   from each cell's measured rate p and per-run cost c; bugs never found count as 0
   however long one runs.
+
+## Overhead, measured fairly (eval/overhead.py, 2026-12-17)
+
+Every tool interleaved on the same 8 bug-free programs, shuffled order, 5 rounds,
+100 runs per batch (rr 20); slowdown taken per round against that round's Linux
+default batch. On AC power throughout; 0 failures. Tables: [overhead.md](overhead.md),
+data: overhead.json / overhead.log.
+
+| tool | slowdown per run, setup included (geomean) | inside runs only |
+|---|---|---|
+| Linux default + stress-ng | 4.2× (1.3× on contended_mutex) | – |
+| rr chaos mode | 22× (3.5× on contended_mutex) | – |
+| pctsched FIFO | 1.9× | 1.12× |
+| pctsched PCT d=3 | 2.2× | 1.20× |
+| pctsched PCT d=3, 2 CPUs | 1.8× | 1.15× |
+
+- Inside a run, pctsched costs 5–20% on top of the default scheduler (up to 1.5× on
+  fsbench_ok, which creates many threads). The rest of the per-run cost is setup:
+  ~130–170 ms per invocation (loading the BPF scheduler, 5 calibration runs), which a
+  100-run batch pays at ~1.5 ms per run and a 1000-run campaign at ~0.15 ms.
+- The exception is busy-waiting: spin_wait runs 4.4–5.5× slower on 1 CPU, because the
+  spinner keeps the CPU until preempted or until the 20 ms starvation guard; on 2 CPUs
+  there is no penalty (1.06×).
+- stress-ng's cost is mostly the extra load on short programs; rr's is its recording
+  machinery (~40–100 ms per run here).
+- Per tester's second, then, pctsched runs about 2× as many runs as stress-ng and
+  10× as many as rr on these programs.

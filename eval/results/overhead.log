@@ -1,0 +1,268 @@
+task=overhead date=2026-12-17T22:50:30+05:30 kernel=7.0.0-44-generic user=kavya-singla
+sched_ext state before: disabled
+
+===== overhead (interleaved): systemd-inhibit --what=sleep:idle:handle-lid-switch --who=run_root.sh --why=evaluation-run python3 /home/kavya-singla/scheduler_project/eval/overhead.py run (timeout 1800s)
+round 1 account_ok       fifo          3.15 ms/run (in runs 1.73) fails=0 ac=1 2668 MHz
+round 1 account_ok       stress        7.71 ms/run (in runs 7.68) fails=0 ac=1 2668 MHz
+round 1 account_ok       rr-chaos     40.95 ms/run (in runs 40.53) fails=0 ac=1 2668 MHz
+round 1 account_ok       pct-d3        3.14 ms/run (in runs 1.87) fails=0 ac=1 2668 MHz
+round 1 account_ok       default       1.70 ms/run (in runs 1.68) fails=0 ac=1 2668 MHz
+round 1 account_ok       pct-2cpu      3.64 ms/run (in runs 1.83) fails=0 ac=1 2668 MHz
+round 1 din_phil7_unsat  fifo          3.14 ms/run (in runs 2.03) fails=0 ac=1 1583 MHz
+round 1 din_phil7_unsat  default       1.84 ms/run (in runs 1.82) fails=0 ac=1 1583 MHz
+round 1 din_phil7_unsat  rr-chaos     50.75 ms/run (in runs 50.26) fails=0 ac=1 1583 MHz
+round 1 din_phil7_unsat  pct-d3        3.14 ms/run (in runs 2.08) fails=0 ac=1 1583 MHz
+round 1 din_phil7_unsat  pct-2cpu      3.65 ms/run (in runs 2.03) fails=0 ac=1 1583 MHz
+round 1 din_phil7_unsat  stress        9.31 ms/run (in runs 9.28) fails=0 ac=1 1583 MHz
+round 1 fsbench_ok       fifo          4.65 ms/run (in runs 3.21) fails=0 ac=1 4020 MHz
+round 1 fsbench_ok       stress       14.16 ms/run (in runs 14.13) fails=0 ac=1 4020 MHz
+round 1 fsbench_ok       rr-chaos    102.23 ms/run (in runs 101.80) fails=0 ac=1 4020 MHz
+round 1 fsbench_ok       default       2.49 ms/run (in runs 2.46) fails=0 ac=1 4020 MHz
+round 1 fsbench_ok       pct-d3        5.15 ms/run (in runs 3.76) fails=0 ac=1 4020 MHz
+round 1 fsbench_ok       pct-2cpu      5.15 ms/run (in runs 3.30) fails=0 ac=1 4020 MHz
+round 1 indexer_ok       stress       10.71 ms/run (in runs 10.68) fails=0 ac=1 1624 MHz
+round 1 indexer_ok       rr-chaos     75.09 ms/run (in runs 74.64) fails=0 ac=1 1624 MHz
+round 1 indexer_ok       fifo          3.64 ms/run (in runs 2.56) fails=0 ac=1 1624 MHz
+round 1 indexer_ok       pct-d3        4.65 ms/run (in runs 2.78) fails=0 ac=1 1624 MHz
+round 1 indexer_ok       pct-2cpu      4.15 ms/run (in runs 2.62) fails=0 ac=1 1624 MHz
+round 1 indexer_ok       default       2.13 ms/run (in runs 2.11) fails=0 ac=1 1624 MHz
+round 1 micro_10_ok      stress        8.44 ms/run (in runs 8.41) fails=0 ac=1 3845 MHz
+round 1 micro_10_ok      fifo          3.14 ms/run (in runs 2.08) fails=0 ac=1 3845 MHz
+round 1 micro_10_ok      rr-chaos     50.43 ms/run (in runs 50.01) fails=0 ac=1 3845 MHz
+round 1 micro_10_ok      default       1.94 ms/run (in runs 1.92) fails=0 ac=1 3845 MHz
+round 1 micro_10_ok      pct-2cpu      3.64 ms/run (in runs 2.17) fails=0 ac=1 3845 MHz
+round 1 micro_10_ok      pct-d3        3.64 ms/run (in runs 2.29) fails=0 ac=1 3845 MHz
+round 1 stateful20_ok    rr-chaos     44.57 ms/run (in runs 44.12) fails=0 ac=1 2493 MHz
+round 1 stateful20_ok    stress        8.65 ms/run (in runs 8.62) fails=0 ac=1 2493 MHz
+round 1 stateful20_ok    default       1.77 ms/run (in runs 1.75) fails=0 ac=1 2493 MHz
+round 1 stateful20_ok    fifo          3.14 ms/run (in runs 1.87) fails=0 ac=1 2493 MHz
+round 1 stateful20_ok    pct-d3        3.65 ms/run (in runs 1.93) fails=0 ac=1 2493 MHz
+round 1 stateful20_ok    pct-2cpu      3.65 ms/run (in runs 1.87) fails=0 ac=1 2493 MHz
+round 1 spin_wait        pct-2cpu      3.65 ms/run (in runs 1.99) fails=0 ac=1 1828 MHz
+round 1 spin_wait        stress        9.14 ms/run (in runs 9.11) fails=0 ac=1 1828 MHz
+round 1 spin_wait        fifo          8.66 ms/run (in runs 7.51) fails=0 ac=1 1828 MHz
+round 1 spin_wait        default       1.80 ms/run (in runs 1.79) fails=0 ac=1 1828 MHz
+round 1 spin_wait        rr-chaos     48.55 ms/run (in runs 48.12) fails=0 ac=1 1828 MHz
+round 1 spin_wait        pct-d3       12.66 ms/run (in runs 10.52) fails=0 ac=1 1828 MHz
+round 1 contended_mutex  pct-d3       27.21 ms/run (in runs 24.61) fails=0 ac=1 1814 MHz
+round 1 contended_mutex  fifo         25.70 ms/run (in runs 24.30) fails=0 ac=1 1814 MHz
+round 1 contended_mutex  default      23.43 ms/run (in runs 23.39) fails=0 ac=1 1814 MHz
+round 1 contended_mutex  stress       30.63 ms/run (in runs 30.59) fails=0 ac=1 1814 MHz
+round 1 contended_mutex  pct-2cpu     27.21 ms/run (in runs 24.65) fails=0 ac=1 1814 MHz
+round 1 contended_mutex  rr-chaos     81.31 ms/run (in runs 80.89) fails=0 ac=1 1814 MHz
+round 2 account_ok       rr-chaos     40.55 ms/run (in runs 40.13) fails=0 ac=1 3481 MHz
+round 2 account_ok       stress        8.01 ms/run (in runs 7.98) fails=0 ac=1 3481 MHz
+round 2 account_ok       pct-d3        3.65 ms/run (in runs 1.99) fails=0 ac=1 3481 MHz
+round 2 account_ok       fifo          3.14 ms/run (in runs 1.80) fails=0 ac=1 3481 MHz
+round 2 account_ok       pct-2cpu      3.65 ms/run (in runs 1.89) fails=0 ac=1 3481 MHz
+round 2 account_ok       default       1.76 ms/run (in runs 1.74) fails=0 ac=1 3481 MHz
+round 2 din_phil7_unsat  fifo          3.65 ms/run (in runs 2.06) fails=0 ac=1 2863 MHz
+round 2 din_phil7_unsat  stress        9.39 ms/run (in runs 9.35) fails=0 ac=1 2863 MHz
+round 2 din_phil7_unsat  default       1.91 ms/run (in runs 1.89) fails=0 ac=1 2863 MHz
+round 2 din_phil7_unsat  pct-2cpu      3.65 ms/run (in runs 2.07) fails=0 ac=1 2863 MHz
+round 2 din_phil7_unsat  pct-d3        3.65 ms/run (in runs 2.17) fails=0 ac=1 2863 MHz
+round 2 din_phil7_unsat  rr-chaos     52.43 ms/run (in runs 51.95) fails=0 ac=1 2863 MHz
+round 2 fsbench_ok       rr-chaos    100.32 ms/run (in runs 99.89) fails=0 ac=1 3427 MHz
+round 2 fsbench_ok       stress       13.84 ms/run (in runs 13.81) fails=0 ac=1 3427 MHz
+round 2 fsbench_ok       pct-2cpu      5.15 ms/run (in runs 3.39) fails=0 ac=1 3427 MHz
+round 2 fsbench_ok       fifo          4.65 ms/run (in runs 3.33) fails=0 ac=1 3427 MHz
+round 2 fsbench_ok       default       2.53 ms/run (in runs 2.51) fails=0 ac=1 3427 MHz
+round 2 fsbench_ok       pct-d3        5.15 ms/run (in runs 3.66) fails=0 ac=1 3427 MHz
+round 2 indexer_ok       stress       11.49 ms/run (in runs 11.45) fails=0 ac=1 2692 MHz
+round 2 indexer_ok       default       2.16 ms/run (in runs 2.13) fails=0 ac=1 2692 MHz
+round 2 indexer_ok       fifo          3.64 ms/run (in runs 2.56) fails=0 ac=1 2692 MHz
+round 2 indexer_ok       rr-chaos     80.83 ms/run (in runs 80.37) fails=0 ac=1 2692 MHz
+round 2 indexer_ok       pct-d3        4.15 ms/run (in runs 2.85) fails=0 ac=1 2692 MHz
+round 2 indexer_ok       pct-2cpu      4.65 ms/run (in runs 2.71) fails=0 ac=1 2692 MHz
+round 2 micro_10_ok      stress        7.45 ms/run (in runs 7.42) fails=0 ac=1 2041 MHz
+round 2 micro_10_ok      fifo          3.65 ms/run (in runs 2.16) fails=0 ac=1 2041 MHz
+round 2 micro_10_ok      rr-chaos     50.53 ms/run (in runs 50.09) fails=0 ac=1 2041 MHz
+round 2 micro_10_ok      pct-d3        3.65 ms/run (in runs 2.34) fails=0 ac=1 2041 MHz
+round 2 micro_10_ok      default       1.99 ms/run (in runs 1.97) fails=0 ac=1 2041 MHz
+round 2 micro_10_ok      pct-2cpu      3.64 ms/run (in runs 2.24) fails=0 ac=1 2041 MHz
+round 2 stateful20_ok    pct-2cpu      3.14 ms/run (in runs 1.92) fails=0 ac=1 2284 MHz
+round 2 stateful20_ok    fifo          3.14 ms/run (in runs 1.86) fails=0 ac=1 2284 MHz
+round 2 stateful20_ok    pct-d3        3.64 ms/run (in runs 1.98) fails=0 ac=1 2284 MHz
+round 2 stateful20_ok    stress        8.68 ms/run (in runs 8.65) fails=0 ac=1 2284 MHz
+round 2 stateful20_ok    default       1.80 ms/run (in runs 1.78) fails=0 ac=1 2284 MHz
+round 2 stateful20_ok    rr-chaos     49.51 ms/run (in runs 49.05) fails=0 ac=1 2284 MHz
+round 2 spin_wait        pct-d3       13.17 ms/run (in runs 10.58) fails=0 ac=1 3412 MHz
+round 2 spin_wait        stress        8.69 ms/run (in runs 8.66) fails=0 ac=1 3412 MHz
+round 2 spin_wait        default       1.81 ms/run (in runs 1.79) fails=0 ac=1 3412 MHz
+round 2 spin_wait        pct-2cpu      3.64 ms/run (in runs 1.90) fails=0 ac=1 3412 MHz
+round 2 spin_wait        fifo          9.16 ms/run (in runs 7.94) fails=0 ac=1 3412 MHz
+round 2 spin_wait        rr-chaos     43.81 ms/run (in runs 43.37) fails=0 ac=1 3412 MHz
+round 2 contended_mutex  pct-d3       27.21 ms/run (in runs 24.53) fails=0 ac=1 3363 MHz
+round 2 contended_mutex  default      23.39 ms/run (in runs 23.36) fails=0 ac=1 3363 MHz
+round 2 contended_mutex  fifo         25.69 ms/run (in runs 24.24) fails=0 ac=1 3363 MHz
+round 2 contended_mutex  pct-2cpu     27.19 ms/run (in runs 24.57) fails=0 ac=1 3363 MHz
+round 2 contended_mutex  stress       31.03 ms/run (in runs 30.99) fails=0 ac=1 3363 MHz
+round 2 contended_mutex  rr-chaos     82.59 ms/run (in runs 82.17) fails=0 ac=1 3363 MHz
+round 3 account_ok       rr-chaos     41.91 ms/run (in runs 41.47) fails=0 ac=1 3883 MHz
+round 3 account_ok       fifo          3.14 ms/run (in runs 1.79) fails=0 ac=1 3883 MHz
+round 3 account_ok       default       1.84 ms/run (in runs 1.82) fails=0 ac=1 3883 MHz
+round 3 account_ok       pct-2cpu      3.64 ms/run (in runs 1.91) fails=0 ac=1 3883 MHz
+round 3 account_ok       stress        7.91 ms/run (in runs 7.88) fails=0 ac=1 3883 MHz
+round 3 account_ok       pct-d3        3.65 ms/run (in runs 1.98) fails=0 ac=1 3883 MHz
+round 3 din_phil7_unsat  default       1.91 ms/run (in runs 1.89) fails=0 ac=1 1597 MHz
+round 3 din_phil7_unsat  pct-2cpu      3.64 ms/run (in runs 2.12) fails=0 ac=1 1597 MHz
+round 3 din_phil7_unsat  pct-d3        3.65 ms/run (in runs 2.20) fails=0 ac=1 1597 MHz
+round 3 din_phil7_unsat  stress        9.71 ms/run (in runs 9.68) fails=0 ac=1 1597 MHz
+round 3 din_phil7_unsat  rr-chaos     78.26 ms/run (in runs 77.78) fails=0 ac=1 1597 MHz
+round 3 din_phil7_unsat  fifo          3.64 ms/run (in runs 2.05) fails=0 ac=1 1597 MHz
+round 3 fsbench_ok       fifo          4.65 ms/run (in runs 3.30) fails=0 ac=1 2105 MHz
+round 3 fsbench_ok       rr-chaos    102.79 ms/run (in runs 102.31) fails=0 ac=1 2105 MHz
+round 3 fsbench_ok       pct-d3        5.15 ms/run (in runs 3.70) fails=0 ac=1 2105 MHz
+round 3 fsbench_ok       pct-2cpu      5.15 ms/run (in runs 3.41) fails=0 ac=1 2105 MHz
+round 3 fsbench_ok       stress       14.37 ms/run (in runs 14.33) fails=0 ac=1 2105 MHz
+round 3 fsbench_ok       default       2.52 ms/run (in runs 2.49) fails=0 ac=1 2105 MHz
+round 3 indexer_ok       pct-d3        4.65 ms/run (in runs 2.83) fails=0 ac=1 3602 MHz
+round 3 indexer_ok       fifo          4.15 ms/run (in runs 2.62) fails=0 ac=1 3602 MHz
+round 3 indexer_ok       pct-2cpu      4.15 ms/run (in runs 2.70) fails=0 ac=1 3602 MHz
+round 3 indexer_ok       stress       11.73 ms/run (in runs 11.69) fails=0 ac=1 3602 MHz
+round 3 indexer_ok       default       2.19 ms/run (in runs 2.17) fails=0 ac=1 3602 MHz
+round 3 indexer_ok       rr-chaos     81.08 ms/run (in runs 80.63) fails=0 ac=1 3602 MHz
+round 3 micro_10_ok      default       1.96 ms/run (in runs 1.94) fails=0 ac=1 3287 MHz
+round 3 micro_10_ok      pct-2cpu      3.64 ms/run (in runs 2.24) fails=0 ac=1 3287 MHz
+round 3 micro_10_ok      rr-chaos     51.09 ms/run (in runs 50.63) fails=0 ac=1 3287 MHz
+round 3 micro_10_ok      pct-d3        3.64 ms/run (in runs 2.38) fails=0 ac=1 3287 MHz
+round 3 micro_10_ok      fifo          3.65 ms/run (in runs 2.09) fails=0 ac=1 3287 MHz
+round 3 micro_10_ok      stress        8.87 ms/run (in runs 8.83) fails=0 ac=1 3287 MHz
+round 3 stateful20_ok    pct-d3        3.65 ms/run (in runs 1.98) fails=0 ac=1 3225 MHz
+round 3 stateful20_ok    fifo          3.15 ms/run (in runs 1.91) fails=0 ac=1 3225 MHz
+round 3 stateful20_ok    default       1.79 ms/run (in runs 1.77) fails=0 ac=1 3225 MHz
+round 3 stateful20_ok    pct-2cpu      3.64 ms/run (in runs 1.97) fails=0 ac=1 3225 MHz
+round 3 stateful20_ok    rr-chaos     47.13 ms/run (in runs 46.69) fails=0 ac=1 3225 MHz
+round 3 stateful20_ok    stress        8.54 ms/run (in runs 8.51) fails=0 ac=1 3225 MHz
+round 3 spin_wait        default       1.86 ms/run (in runs 1.84) fails=0 ac=1 2715 MHz
+round 3 spin_wait        stress        9.02 ms/run (in runs 8.98) fails=0 ac=1 2715 MHz
+round 3 spin_wait        rr-chaos     47.20 ms/run (in runs 46.77) fails=0 ac=1 2715 MHz
+round 3 spin_wait        fifo          9.15 ms/run (in runs 7.84) fails=0 ac=1 2715 MHz
+round 3 spin_wait        pct-d3       12.66 ms/run (in runs 10.00) fails=0 ac=1 2715 MHz
+round 3 spin_wait        pct-2cpu      3.15 ms/run (in runs 1.89) fails=0 ac=1 2715 MHz
+round 3 contended_mutex  default      23.36 ms/run (in runs 23.33) fails=0 ac=1 2447 MHz
+round 3 contended_mutex  fifo         25.70 ms/run (in runs 24.31) fails=0 ac=1 2447 MHz
+round 3 contended_mutex  pct-2cpu     27.20 ms/run (in runs 24.85) fails=0 ac=1 2447 MHz
+round 3 contended_mutex  pct-d3       26.70 ms/run (in runs 24.15) fails=0 ac=1 2447 MHz
+round 3 contended_mutex  stress       31.23 ms/run (in runs 31.18) fails=0 ac=1 2447 MHz
+round 3 contended_mutex  rr-chaos     81.81 ms/run (in runs 81.39) fails=0 ac=1 2447 MHz
+round 4 account_ok       stress        7.91 ms/run (in runs 7.88) fails=0 ac=1 3419 MHz
+round 4 account_ok       rr-chaos     42.40 ms/run (in runs 41.97) fails=0 ac=1 3419 MHz
+round 4 account_ok       fifo          3.14 ms/run (in runs 1.84) fails=0 ac=1 3419 MHz
+round 4 account_ok       pct-d3        3.14 ms/run (in runs 1.91) fails=0 ac=1 3419 MHz
+round 4 account_ok       pct-2cpu      3.65 ms/run (in runs 1.92) fails=0 ac=1 3419 MHz
+round 4 account_ok       default       1.82 ms/run (in runs 1.80) fails=0 ac=1 3419 MHz
+round 4 din_phil7_unsat  pct-d3        3.65 ms/run (in runs 2.20) fails=0 ac=1 2893 MHz
+round 4 din_phil7_unsat  rr-chaos     51.95 ms/run (in runs 51.47) fails=0 ac=1 2893 MHz
+round 4 din_phil7_unsat  stress        9.59 ms/run (in runs 9.56) fails=0 ac=1 2893 MHz
+round 4 din_phil7_unsat  default       1.93 ms/run (in runs 1.91) fails=0 ac=1 2893 MHz
+round 4 din_phil7_unsat  fifo          3.64 ms/run (in runs 2.08) fails=0 ac=1 2893 MHz
+round 4 din_phil7_unsat  pct-2cpu      3.65 ms/run (in runs 2.12) fails=0 ac=1 2893 MHz
+round 4 fsbench_ok       stress       14.67 ms/run (in runs 14.63) fails=0 ac=1 2150 MHz
+round 4 fsbench_ok       default       2.52 ms/run (in runs 2.50) fails=0 ac=1 2150 MHz
+round 4 fsbench_ok       pct-2cpu      5.15 ms/run (in runs 3.57) fails=0 ac=1 2150 MHz
+round 4 fsbench_ok       rr-chaos    127.72 ms/run (in runs 127.25) fails=0 ac=1 2150 MHz
+round 4 fsbench_ok       fifo          4.65 ms/run (in runs 3.34) fails=0 ac=1 2150 MHz
+round 4 fsbench_ok       pct-d3        5.15 ms/run (in runs 3.72) fails=0 ac=1 2150 MHz
+round 4 indexer_ok       pct-d3        4.65 ms/run (in runs 2.90) fails=0 ac=1 2503 MHz
+round 4 indexer_ok       stress       11.84 ms/run (in runs 11.80) fails=0 ac=1 2503 MHz
+round 4 indexer_ok       fifo          4.15 ms/run (in runs 2.61) fails=0 ac=1 2503 MHz
+round 4 indexer_ok       rr-chaos     73.42 ms/run (in runs 72.94) fails=0 ac=1 2503 MHz
+round 4 indexer_ok       default       2.21 ms/run (in runs 2.19) fails=0 ac=1 2503 MHz
+round 4 indexer_ok       pct-2cpu      4.15 ms/run (in runs 2.74) fails=0 ac=1 2503 MHz
+round 4 micro_10_ok      pct-d3        4.16 ms/run (in runs 2.36) fails=0 ac=1 2339 MHz
+round 4 micro_10_ok      stress        8.06 ms/run (in runs 8.03) fails=0 ac=1 2339 MHz
+round 4 micro_10_ok      pct-2cpu      3.69 ms/run (in runs 2.28) fails=0 ac=1 2339 MHz
+round 4 micro_10_ok      fifo          3.65 ms/run (in runs 2.15) fails=0 ac=1 2339 MHz
+round 4 micro_10_ok      rr-chaos     49.00 ms/run (in runs 48.55) fails=0 ac=1 2339 MHz
+round 4 micro_10_ok      default       1.94 ms/run (in runs 1.92) fails=0 ac=1 2339 MHz
+round 4 stateful20_ok    fifo          3.15 ms/run (in runs 1.93) fails=0 ac=1 3645 MHz
+round 4 stateful20_ok    pct-2cpu      3.65 ms/run (in runs 1.95) fails=0 ac=1 3645 MHz
+round 4 stateful20_ok    pct-d3        3.65 ms/run (in runs 2.08) fails=0 ac=1 3645 MHz
+round 4 stateful20_ok    stress        8.83 ms/run (in runs 8.80) fails=0 ac=1 3645 MHz
+round 4 stateful20_ok    rr-chaos     45.84 ms/run (in runs 45.41) fails=0 ac=1 3645 MHz
+round 4 stateful20_ok    default       1.78 ms/run (in runs 1.76) fails=0 ac=1 3645 MHz
+round 4 spin_wait        pct-d3       12.16 ms/run (in runs 9.53) fails=0 ac=1 3133 MHz
+round 4 spin_wait        fifo          9.16 ms/run (in runs 7.99) fails=0 ac=1 3133 MHz
+round 4 spin_wait        default       1.81 ms/run (in runs 1.79) fails=0 ac=1 3133 MHz
+round 4 spin_wait        stress        9.19 ms/run (in runs 9.15) fails=0 ac=1 3133 MHz
+round 4 spin_wait        rr-chaos     44.07 ms/run (in runs 43.64) fails=0 ac=1 3133 MHz
+round 4 spin_wait        pct-2cpu      3.64 ms/run (in runs 1.92) fails=0 ac=1 3133 MHz
+round 4 contended_mutex  fifo         25.70 ms/run (in runs 24.29) fails=0 ac=1 1705 MHz
+round 4 contended_mutex  pct-2cpu     27.20 ms/run (in runs 24.69) fails=0 ac=1 1705 MHz
+round 4 contended_mutex  rr-chaos     99.23 ms/run (in runs 98.81) fails=0 ac=1 1705 MHz
+round 4 contended_mutex  default      23.37 ms/run (in runs 23.34) fails=0 ac=1 1705 MHz
+round 4 contended_mutex  pct-d3       27.20 ms/run (in runs 24.66) fails=0 ac=1 1705 MHz
+round 4 contended_mutex  stress       31.22 ms/run (in runs 31.18) fails=0 ac=1 1705 MHz
+round 5 account_ok       pct-2cpu      3.15 ms/run (in runs 1.94) fails=0 ac=1 2811 MHz
+round 5 account_ok       rr-chaos     41.67 ms/run (in runs 41.24) fails=0 ac=1 2811 MHz
+round 5 account_ok       stress        7.49 ms/run (in runs 7.46) fails=0 ac=1 2811 MHz
+round 5 account_ok       pct-d3        3.65 ms/run (in runs 1.99) fails=0 ac=1 2811 MHz
+round 5 account_ok       default       1.80 ms/run (in runs 1.78) fails=0 ac=1 2811 MHz
+round 5 account_ok       fifo          3.14 ms/run (in runs 1.88) fails=0 ac=1 2811 MHz
+round 5 din_phil7_unsat  fifo          3.65 ms/run (in runs 2.09) fails=0 ac=1 2625 MHz
+round 5 din_phil7_unsat  pct-d3        4.15 ms/run (in runs 2.19) fails=0 ac=1 2625 MHz
+round 5 din_phil7_unsat  rr-chaos     54.34 ms/run (in runs 53.92) fails=0 ac=1 2625 MHz
+round 5 din_phil7_unsat  pct-2cpu      4.15 ms/run (in runs 2.38) fails=0 ac=1 2625 MHz
+round 5 din_phil7_unsat  default       2.07 ms/run (in runs 2.05) fails=0 ac=1 2625 MHz
+round 5 din_phil7_unsat  stress       10.10 ms/run (in runs 10.06) fails=0 ac=1 2625 MHz
+round 5 fsbench_ok       stress       14.42 ms/run (in runs 14.38) fails=0 ac=1 2757 MHz
+round 5 fsbench_ok       pct-d3        5.15 ms/run (in runs 3.76) fails=0 ac=1 2757 MHz
+round 5 fsbench_ok       rr-chaos    107.15 ms/run (in runs 106.67) fails=0 ac=1 2757 MHz
+round 5 fsbench_ok       pct-2cpu      5.15 ms/run (in runs 3.51) fails=0 ac=1 2757 MHz
+round 5 fsbench_ok       fifo          4.65 ms/run (in runs 3.33) fails=0 ac=1 2757 MHz
+round 5 fsbench_ok       default       2.56 ms/run (in runs 2.54) fails=0 ac=1 2757 MHz
+round 5 indexer_ok       default       2.16 ms/run (in runs 2.15) fails=0 ac=1 3732 MHz
+round 5 indexer_ok       rr-chaos     88.43 ms/run (in runs 87.95) fails=0 ac=1 3732 MHz
+round 5 indexer_ok       pct-d3        4.65 ms/run (in runs 2.91) fails=0 ac=1 3732 MHz
+round 5 indexer_ok       pct-2cpu      4.15 ms/run (in runs 2.74) fails=0 ac=1 3732 MHz
+round 5 indexer_ok       fifo          4.15 ms/run (in runs 2.65) fails=0 ac=1 3732 MHz
+round 5 indexer_ok       stress       11.74 ms/run (in runs 11.70) fails=0 ac=1 3732 MHz
+round 5 micro_10_ok      default       2.02 ms/run (in runs 2.00) fails=0 ac=1 3097 MHz
+round 5 micro_10_ok      fifo          3.14 ms/run (in runs 2.15) fails=0 ac=1 3097 MHz
+round 5 micro_10_ok      rr-chaos     46.38 ms/run (in runs 45.93) fails=0 ac=1 3097 MHz
+round 5 micro_10_ok      pct-2cpu      3.65 ms/run (in runs 2.28) fails=0 ac=1 3097 MHz
+round 5 micro_10_ok      pct-d3        4.15 ms/run (in runs 2.39) fails=0 ac=1 3097 MHz
+round 5 micro_10_ok      stress        9.37 ms/run (in runs 9.34) fails=0 ac=1 3097 MHz
+round 5 stateful20_ok    default       1.83 ms/run (in runs 1.81) fails=0 ac=1 2664 MHz
+round 5 stateful20_ok    stress        9.16 ms/run (in runs 9.12) fails=0 ac=1 2664 MHz
+round 5 stateful20_ok    pct-d3        3.65 ms/run (in runs 2.04) fails=0 ac=1 2664 MHz
+round 5 stateful20_ok    pct-2cpu      3.65 ms/run (in runs 1.96) fails=0 ac=1 2664 MHz
+round 5 stateful20_ok    rr-chaos     60.15 ms/run (in runs 59.72) fails=0 ac=1 2664 MHz
+round 5 stateful20_ok    fifo          3.14 ms/run (in runs 1.90) fails=0 ac=1 2664 MHz
+round 5 spin_wait        rr-chaos     43.80 ms/run (in runs 43.37) fails=0 ac=1 2328 MHz
+round 5 spin_wait        fifo          9.16 ms/run (in runs 8.00) fails=0 ac=1 2328 MHz
+round 5 spin_wait        pct-2cpu      4.15 ms/run (in runs 1.91) fails=0 ac=1 2328 MHz
+round 5 spin_wait        pct-d3       12.67 ms/run (in runs 10.15) fails=0 ac=1 2328 MHz
+round 5 spin_wait        stress        8.69 ms/run (in runs 8.65) fails=0 ac=1 2328 MHz
+round 5 spin_wait        default       1.85 ms/run (in runs 1.83) fails=0 ac=1 2328 MHz
+round 5 contended_mutex  fifo         25.69 ms/run (in runs 24.29) fails=0 ac=1 3059 MHz
+round 5 contended_mutex  pct-2cpu     27.20 ms/run (in runs 24.74) fails=0 ac=1 3059 MHz
+round 5 contended_mutex  rr-chaos     82.61 ms/run (in runs 82.18) fails=0 ac=1 3059 MHz
+round 5 contended_mutex  stress       31.85 ms/run (in runs 31.81) fails=0 ac=1 3059 MHz
+round 5 contended_mutex  pct-d3       27.19 ms/run (in runs 24.63) fails=0 ac=1 3059 MHz
+round 5 contended_mutex  default      23.40 ms/run (in runs 23.37) fails=0 ac=1 3059 MHz
+===== overhead (interleaved): exit status 0
+===== sched_ext state after: disabled
+
+recent sched_ext kernel messages:
+[10035.118527] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[10035.416820] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[10038.633527] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[10038.895613] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[10038.997071] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[10039.241582] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[10040.562517] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[10040.798515] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[10041.808751] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[10042.647393] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[10042.775273] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[10043.029363] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[10043.141143] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[10044.322314] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[10046.028520] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[10048.492077] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[10048.598692] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[10051.236900] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[10056.658105] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[10059.286466] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
