@@ -1,0 +1,1 @@
+{"runs": 50, "seconds": 4.2807, "outcomes": "..................................................", "notes": [], "tool": "rr-chaos", "bench": "sync01_ok", "buggy": false}

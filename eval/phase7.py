@@ -467,7 +467,8 @@ def cmd_report(args):
             ft, pt = max(1, r["fail_total"]), max(1, r["pass_total"])
             w(f"| {name} | {100 * r['fail_same'] / ft:.0f}% ({r['fail_same']}/{r['fail_total']}) | "
               f"{100 * r['fail_other'] / ft:.0f}% | {100 * r['fail_passed'] / ft:.0f}% | "
-              f"{100 * r['pass_same'] / pt:.0f}% ({r['pass_same']}/{r['pass_total']}) |")
+              + (f"{100 * r['pass_same'] / pt:.0f}% ({r['pass_same']}/{r['pass_total']}) |"
+                 if r["pass_total"] else "– (every run failed) |"))
         w("")
 
     w("## Bug-free programs: false positives and per-run cost\n")

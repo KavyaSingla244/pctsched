@@ -1,0 +1,1 @@
+{"runs": 30, "seconds": 30.2282, "outcomes": "HHHHHHHHHHHHHHHHHHHHHHHHHHHHHH", "notes": [], "tool": "stress", "bench": "din_phil7_sat", "buggy": true}

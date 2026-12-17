@@ -1,0 +1,1 @@
+{"runs": 50, "seconds": 4.5485, "outcomes": "..................................................", "notes": [], "tool": "rr-chaos", "bench": "arithmetic_prog_ok", "buggy": false}

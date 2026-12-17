@@ -1,0 +1,206 @@
+task=phase7-resume date=2026-12-17T20:16:47+05:30 kernel=7.0.0-44-generic user=kavya-singla
+sched_ext state before: disabled
+
+===== phase7 check: python3 /home/kavya-singla/scheduler_project/eval/phase7.py run --quick --out /home/kavya-singla/scheduler_project/logs/phase7-check --tools pct-d3 --only lazy01_bad,deadlock01_bad (timeout 600s)
+[phase7] 2 programs (2 with a known bug), tools: pct-d3
+cell pct-d3    deadlock01_bad         bug runs=  100 fail=    0 (  0.0%) first=- setup_err=0 secs=0.18
+cell pct-d3    lazy01_bad             bug runs=  100 fail=   58 ( 58.0%) first=2 setup_err=0 secs=0.20
+[phase7] tool pct-d3 done in 1s
+reproduce lazy01_bad             {'runs': 300, 'fails': 180, 'reruns': 10, 'fail_same': 96, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 4, 'pass_same': 100, 'pass_total': 100}
+===== phase7 check: exit status 0
+===== sched_ext state after: disabled
+
+===== phase7 evaluation (resume): systemd-inhibit --what=sleep:idle:handle-lid-switch --who=run_root.sh --why=evaluation-run python3 /home/kavya-singla/scheduler_project/eval/phase7.py run --resume (timeout 10800s)
+[phase7] resuming; rerunning 12 cells a suspend interrupted: pct-d1--contended_mutex.json, pct-d1--reorder_3_bad.json, pct-d1--sync01_bad.json, pct-d1--sync02_bad.json, pct-d1--toctou.json, pct-d1--twostage_100_bad.json, pct-d2--circular_buffer_bad.json, pct-d2--din_phil5_sat.json, pct-d2--fsbench_bad.json, pct-d2--reorder_5_bad.json, pct-d2--sync01_bad.json, pct-d2--sync02_bad.json
+[phase7] 61 programs (35 with a known bug), tools: default, stress, rr-chaos, fifo, pct-d1, pct-d2, pct-d3, pct-2cpu
+[phase7] rr probe: outcome . in 0.05s; stderr: On Zen CPUs, rr will not work reliably unless you disable the hardware SpecLockMap optimization.
+For instructions on how to do this, see https://github.com/rr-debugger/rr/wiki/Zen
+[phase7] tool default done in 0s
+[phase7] tool stress done in 0s
+[phase7] tool rr-chaos done in 0s
+[phase7] tool fifo done in 0s
+cell pct-d1    reorder_3_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.87
+cell pct-d1    sync01_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=40.44
+cell pct-d1    sync02_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=40.43
+cell pct-d1    twostage_100_bad       bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=7.64
+cell pct-d1    toctou                 bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.83
+cell pct-d1    contended_mutex        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=4.88
+[phase7] tool pct-d1 done in 99s
+cell pct-d2    circular_buffer_bad    bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.82
+cell pct-d2    din_phil5_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=2.13
+cell pct-d2    fsbench_bad            bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=3.71
+cell pct-d2    reorder_5_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=2.01
+cell pct-d2    sync01_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=40.55
+cell pct-d2    sync02_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=40.37
+cell pct-d2    lost_update            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.80
+cell pct-d2    toctou                 bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.81
+cell pct-d2    abba_deadlock          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.81
+cell pct-d2    lost_wakeup            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.83
+cell pct-d2    order_violation        bug runs= 1000 fail=  389 ( 38.9%) first=5 setup_err=0 secs=1.76
+cell pct-d2    double_free            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.84
+cell pct-d2    spin_wait              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=2.72
+cell pct-d2    contended_mutex        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=4.90
+[phase7] tool pct-d2 done in 118s
+cell pct-d3    account_bad            bug runs= 1000 fail=    4 (  0.4%) first=16 setup_err=0 secs=1.86
+cell pct-d3    account_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.37
+cell pct-d3    arithmetic_prog_bad    bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=2.01
+cell pct-d3    arithmetic_prog_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.39
+cell pct-d3    bluetooth_driver_bad   bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.77
+cell pct-d3    carter01_bad           bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.94
+cell pct-d3    circular_buffer_bad    bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.90
+cell pct-d3    circular_buffer_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.37
+cell pct-d3    deadlock01_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.88
+cell pct-d3    din_phil2_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=2.02
+cell pct-d3    din_phil2_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.37
+cell pct-d3    din_phil3_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=2.09
+cell pct-d3    din_phil3_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.39
+cell pct-d3    din_phil4_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=2.11
+cell pct-d3    din_phil4_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.39
+cell pct-d3    din_phil5_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=2.26
+cell pct-d3    din_phil5_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.41
+cell pct-d3    din_phil6_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=2.27
+cell pct-d3    din_phil6_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.41
+cell pct-d3    din_phil7_sat          bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=41.37
+cell pct-d3    din_phil7_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.42
+cell pct-d3    fanger01_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.42
+cell pct-d3    fsbench_bad            bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=3.73
+cell pct-d3    fsbench_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.74
+cell pct-d3    indexer_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.58
+cell pct-d3    lazy01_bad             bug runs= 1000 fail=  590 ( 59.0%) first=2 setup_err=0 secs=2.01
+cell pct-d3    lazy01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.38
+cell pct-d3    micro_10_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.45
+cell pct-d3    micro_2_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.36
+cell pct-d3    micro_3_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.37
+cell pct-d3    phase01_bad            bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=40.39
+cell pct-d3    phase01_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.37
+cell pct-d3    queue_bad              bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=1.86
+cell pct-d3    queue_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.37
+cell pct-d3    reorder_10_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=2.34
+cell pct-d3    reorder_20_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=8.24
+cell pct-d3    reorder_3_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.41
+cell pct-d3    reorder_4_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.58
+cell pct-d3    reorder_5_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.67
+cell pct-d3    stack_bad              bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.33
+cell pct-d3    stack_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.83
+cell pct-d3    stateful01_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.86
+cell pct-d3    stateful06_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.87
+cell pct-d3    stateful20_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.90
+cell pct-d3    sync01_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=42.04
+cell pct-d3    sync01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.90
+cell pct-d3    sync02_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=42.09
+cell pct-d3    sync02_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.94
+cell pct-d3    token_ring_bad         bug runs= 1000 fail=   43 (  4.3%) first=2 setup_err=0 secs=4.47
+cell pct-d3    twostage_100_bad       bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=13.91
+cell pct-d3    twostage_bad           bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.91
+cell pct-d3    wronglock_3_bad        bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.51
+cell pct-d3    wronglock_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.99
+cell pct-d3    lost_update            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.28
+cell pct-d3    toctou                 bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.28
+cell pct-d3    abba_deadlock          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.26
+cell pct-d3    lost_wakeup            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.29
+cell pct-d3    order_violation        bug runs= 1000 fail=  413 ( 41.3%) first=4 setup_err=0 secs=4.19
+cell pct-d3    double_free            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.36
+cell pct-d3    spin_wait              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=5.03
+cell pct-d3    contended_mutex        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=5.71
+[phase7] tool pct-d3 done in 334s
+cell pct-2cpu  account_bad            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.23
+cell pct-2cpu  account_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.85
+cell pct-2cpu  arithmetic_prog_bad    bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.67
+cell pct-2cpu  arithmetic_prog_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.86
+cell pct-2cpu  bluetooth_driver_bad   bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.09
+cell pct-2cpu  carter01_bad           bug runs= 1000 fail=    3 (  0.3%) first=478 setup_err=0 secs=4.64
+cell pct-2cpu  circular_buffer_bad    bug runs= 1000 fail=    6 (  0.6%) first=59 setup_err=0 secs=4.18
+cell pct-2cpu  circular_buffer_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.83
+cell pct-2cpu  deadlock01_bad         bug runs= 1000 fail=    1 (  0.1%) first=210 setup_err=0 secs=4.26
+cell pct-2cpu  din_phil2_sat          bug runs= 1000 fail=  999 ( 99.9%) first=1 setup_err=0 secs=4.54
+cell pct-2cpu  din_phil2_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.83
+cell pct-2cpu  din_phil3_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.64
+cell pct-2cpu  din_phil3_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.85
+cell pct-2cpu  din_phil4_sat          bug runs= 1000 fail=  999 ( 99.9%) first=1 setup_err=0 secs=4.75
+cell pct-2cpu  din_phil4_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.89
+cell pct-2cpu  din_phil5_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.83
+cell pct-2cpu  din_phil5_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.91
+cell pct-2cpu  din_phil6_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.98
+cell pct-2cpu  din_phil6_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.93
+cell pct-2cpu  din_phil7_sat          bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.34
+cell pct-2cpu  din_phil7_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.95
+cell pct-2cpu  fanger01_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.97
+cell pct-2cpu  fsbench_bad            bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=7.16
+cell pct-2cpu  fsbench_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.36
+cell pct-2cpu  indexer_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.12
+cell pct-2cpu  lazy01_bad             bug runs= 1000 fail=  921 ( 92.1%) first=1 setup_err=0 secs=4.55
+cell pct-2cpu  lazy01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.85
+cell pct-2cpu  micro_10_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.96
+cell pct-2cpu  micro_2_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-2cpu  micro_3_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.83
+cell pct-2cpu  phase01_bad            bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.08
+cell pct-2cpu  phase01_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.82
+cell pct-2cpu  queue_bad              bug runs= 1000 fail=    3 (  0.3%) first=42 setup_err=0 secs=4.20
+cell pct-2cpu  queue_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.84
+cell pct-2cpu  reorder_10_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.99
+cell pct-2cpu  reorder_20_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=5.70
+cell pct-2cpu  reorder_3_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.24
+cell pct-2cpu  reorder_4_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.37
+cell pct-2cpu  reorder_5_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.48
+cell pct-2cpu  stack_bad              bug runs= 1000 fail=    3 (  0.3%) first=259 setup_err=0 secs=4.09
+cell pct-2cpu  stack_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-2cpu  stateful01_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-2cpu  stateful06_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.82
+cell pct-2cpu  stateful20_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.84
+cell pct-2cpu  sync01_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.21
+cell pct-2cpu  sync01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.86
+cell pct-2cpu  sync02_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.07
+cell pct-2cpu  sync02_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.97
+cell pct-2cpu  token_ring_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.31
+cell pct-2cpu  twostage_100_bad       bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=12.15
+cell pct-2cpu  twostage_bad           bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.08
+cell pct-2cpu  wronglock_3_bad        bug runs= 1000 fail=    1 (  0.1%) first=775 setup_err=0 secs=4.37
+cell pct-2cpu  wronglock_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.70
+cell pct-2cpu  lost_update            bug runs= 1000 fail=    8 (  0.8%) first=7 setup_err=0 secs=4.09
+cell pct-2cpu  toctou                 bug runs= 1000 fail=    4 (  0.4%) first=36 setup_err=0 secs=4.11
+cell pct-2cpu  abba_deadlock          bug runs= 1000 fail=    1 (  0.1%) first=798 setup_err=0 secs=4.18
+cell pct-2cpu  lost_wakeup            bug runs= 1000 fail=    1 (  0.1%) first=194 setup_err=0 secs=4.21
+cell pct-2cpu  order_violation        bug runs= 1000 fail=    2 (  0.2%) first=36 setup_err=0 secs=4.03
+cell pct-2cpu  double_free            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.15
+cell pct-2cpu  spin_wait              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.82
+cell pct-2cpu  contended_mutex        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=5.39
+[phase7] tool pct-2cpu done in 378s
+reproduce account_bad            {'runs': 300, 'fails': 1, 'reruns': 10, 'fail_same': 6, 'fail_total': 10, 'fail_other': 0, 'fail_passed': 4, 'pass_same': 100, 'pass_total': 100}
+reproduce arithmetic_prog_bad    {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce din_phil2_sat          {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce din_phil3_sat          {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce din_phil4_sat          {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce din_phil5_sat          {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce din_phil6_sat          {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce din_phil7_sat          {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce fsbench_bad            {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce lazy01_bad             {'runs': 300, 'fails': 187, 'reruns': 10, 'fail_same': 93, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 7, 'pass_same': 90, 'pass_total': 100}
+reproduce phase01_bad            {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce sync01_bad             {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce sync02_bad             {'runs': 300, 'fails': 300, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 0, 'pass_total': 0}
+reproduce token_ring_bad         {'runs': 300, 'fails': 26, 'reruns': 10, 'fail_same': 82, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 18, 'pass_same': 94, 'pass_total': 100}
+reproduce order_violation        {'runs': 300, 'fails': 118, 'reruns': 10, 'fail_same': 97, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 3, 'pass_same': 99, 'pass_total': 100}
+===== phase7 evaluation (resume): exit status 0
+===== sched_ext state after: disabled
+
+recent sched_ext kernel messages:
+[ 1549.904140] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[ 1551.912366] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[ 1552.016015] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[ 1554.077098] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[ 1554.180922] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[ 1588.524908] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[ 1588.637370] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[ 1591.691128] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[ 1591.797853] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[ 1594.107032] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[ 1594.210880] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[ 1629.006118] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[ 1629.123328] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[ 1664.146757] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[ 1664.254935] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[ 1699.244223] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[ 1699.351800] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[ 1701.674774] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[ 1701.780080] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[ 1703.862665] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)

@@ -1,0 +1,1 @@
+{"runs": 30, "seconds": 30.2541, "outcomes": "HHHHHHHHHHHHHHHHHHHHHHHHHHHHHH", "notes": [], "tool": "stress", "bench": "sync01_bad", "buggy": true}

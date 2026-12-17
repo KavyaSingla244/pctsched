@@ -1,0 +1,394 @@
+task=phase7 date=2026-12-16T19:51:13+05:30 kernel=7.0.0-34-generic user=kavya-singla
+sched_ext state before: disabled
+
+===== phase7 check: python3 /home/kavya-singla/scheduler_project/eval/phase7.py run --quick --out /home/kavya-singla/scheduler_project/logs/phase7-check --tools rr-chaos,pct-d3,pct-2cpu --only lazy01_bad,deadlock01_bad,stack_bad,account_ok (timeout 600s)
+[phase7] 4 programs (3 with a known bug), tools: rr-chaos, pct-d3, pct-2cpu
+[phase7] rr probe: outcome . in 0.08s; stderr: On Zen CPUs, rr will not work reliably unless you disable the hardware SpecLockMap optimization.
+For instructions on how to do this, see https://github.com/rr-debugger/rr/wiki/Zen
+cell rr-chaos  account_ok             ok  runs=    5 fail=    0 (  0.0%) first=- setup_err=0 secs=0.42
+cell rr-chaos  deadlock01_bad         bug runs=   10 fail=    0 (  0.0%) first=- setup_err=0 secs=0.87
+cell rr-chaos  lazy01_bad             bug runs=   10 fail=    6 ( 60.0%) first=2 setup_err=0 secs=0.92
+cell rr-chaos  stack_bad              bug runs=   10 fail=    0 (  0.0%) first=- setup_err=0 secs=0.92
+[phase7] tool rr-chaos done in 3s
+cell pct-d3    account_ok             ok  runs=   20 fail=    0 (  0.0%) first=- setup_err=0 secs=0.08
+cell pct-d3    deadlock01_bad         bug runs=  100 fail=    0 (  0.0%) first=- setup_err=0 secs=0.39
+cell pct-d3    lazy01_bad             bug runs=  100 fail=   65 ( 65.0%) first=2 setup_err=0 secs=0.45
+cell pct-d3    stack_bad              bug runs=  100 fail=    1 (  1.0%) first=10 setup_err=0 secs=0.41
+[phase7] tool pct-d3 done in 2s
+cell pct-2cpu  account_ok             ok  runs=   20 fail=    0 (  0.0%) first=- setup_err=0 secs=0.08
+cell pct-2cpu  deadlock01_bad         bug runs=  100 fail=    0 (  0.0%) first=- setup_err=0 secs=0.40
+cell pct-2cpu  lazy01_bad             bug runs=  100 fail=   97 ( 97.0%) first=2 setup_err=0 secs=0.45
+cell pct-2cpu  stack_bad              bug runs=  100 fail=    0 (  0.0%) first=- setup_err=0 secs=0.40
+[phase7] tool pct-2cpu done in 2s
+reproduce lazy01_bad             {'runs': 300, 'fails': 186, 'reruns': 10, 'fail_same': 100, 'fail_total': 100, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 95, 'pass_total': 100}
+reproduce stack_bad              {'runs': 300, 'fails': 0, 'reruns': 10, 'fail_same': 0, 'fail_total': 0, 'fail_other': 0, 'fail_passed': 0, 'pass_same': 100, 'pass_total': 100}
+===== phase7 check: exit status 0
+===== sched_ext state after: disabled
+
+===== phase7 evaluation: python3 /home/kavya-singla/scheduler_project/eval/phase7.py run (timeout 10800s)
+[phase7] 61 programs (35 with a known bug), tools: default, stress, rr-chaos, fifo, pct-d1, pct-d2, pct-d3, pct-2cpu
+[phase7] rr probe: outcome . in 0.07s; stderr: On Zen CPUs, rr will not work reliably unless you disable the hardware SpecLockMap optimization.
+For instructions on how to do this, see https://github.com/rr-debugger/rr/wiki/Zen
+cell default   account_bad            bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=6.68
+cell default   account_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.66
+cell default   arithmetic_prog_bad    bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=7.25
+cell default   arithmetic_prog_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.71
+cell default   bluetooth_driver_bad   bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=6.76
+cell default   carter01_bad           bug runs= 2000 fail=    2 (  0.1%) first=258 setup_err=0 secs=8.98
+cell default   circular_buffer_bad    bug runs= 2000 fail=    4 (  0.2%) first=149 setup_err=0 secs=6.82
+cell default   circular_buffer_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.69
+cell default   deadlock01_bad         bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=5.98
+cell default   din_phil2_sat          bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=6.88
+cell default   din_phil2_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.72
+cell default   din_phil3_sat          bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=7.70
+cell default   din_phil3_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.70
+cell default   din_phil4_sat          bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=7.70
+cell default   din_phil4_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.72
+cell default   din_phil5_sat          bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=7.86
+cell default   din_phil5_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.75
+cell default   din_phil6_sat          bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=7.97
+cell default   din_phil6_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.76
+cell default   din_phil7_sat          bug runs=   30 fail=   30 (100.0%) first=1 setup_err=0 secs=30.16
+cell default   din_phil7_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.76
+cell default   fanger01_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.73
+cell default   fsbench_bad            bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=10.64
+cell default   fsbench_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.04
+cell default   indexer_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.89
+cell default   lazy01_bad             bug runs= 2000 fail= 1989 ( 99.5%) first=1 setup_err=0 secs=7.48
+cell default   lazy01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.71
+cell default   micro_10_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.77
+cell default   micro_2_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.68
+cell default   micro_3_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.69
+cell default   phase01_bad            bug runs=   30 fail=   30 (100.0%) first=1 setup_err=0 secs=30.16
+cell default   phase01_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.71
+cell default   queue_bad              bug runs= 2000 fail=    2 (  0.1%) first=1851 setup_err=0 secs=6.94
+cell default   queue_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.70
+cell default   reorder_10_bad         bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=7.74
+cell default   reorder_20_bad         bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=9.03
+cell default   reorder_3_bad          bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=7.01
+cell default   reorder_4_bad          bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=7.14
+cell default   reorder_5_bad          bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=7.22
+cell default   stack_bad              bug runs= 2000 fail=    7 (  0.3%) first=49 setup_err=0 secs=6.87
+cell default   stack_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.69
+cell default   stateful01_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.69
+cell default   stateful06_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.69
+cell default   stateful20_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.70
+cell default   sync01_bad             bug runs=   30 fail=   30 (100.0%) first=1 setup_err=0 secs=30.16
+cell default   sync01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.71
+cell default   sync02_bad             bug runs=   30 fail=   30 (100.0%) first=1 setup_err=0 secs=30.16
+cell default   sync02_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.80
+cell default   token_ring_bad         bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=6.91
+cell default   twostage_100_bad       bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=17.19
+cell default   twostage_bad           bug runs= 2000 fail=    1 (  0.1%) first=1757 setup_err=0 secs=6.89
+cell default   wronglock_3_bad        bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=7.08
+cell default   wronglock_bad          bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=7.47
+cell default   lost_update            bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=6.86
+cell default   toctou                 bug runs= 2000 fail=    1 (  0.1%) first=1237 setup_err=0 secs=6.84
+cell default   abba_deadlock          bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=6.84
+cell default   lost_wakeup            bug runs= 2000 fail=    3 (  0.1%) first=137 setup_err=0 secs=9.97
+cell default   order_violation        bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=6.80
+cell default   double_free            bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=6.85
+cell default   spin_wait              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.68
+cell default   contended_mutex        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=5.46
+[phase7] tool default done in 388s
+cell stress    account_bad            bug runs= 2000 fail=    2 (  0.1%) first=89 setup_err=0 secs=16.52
+cell stress    account_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.52
+cell stress    arithmetic_prog_bad    bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=23.89
+cell stress    arithmetic_prog_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=2.60
+cell stress    bluetooth_driver_bad   bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=16.34
+cell stress    carter01_bad           bug runs=  904 fail=   22 (  2.4%) first=28 setup_err=0 secs=30.06
+cell stress    circular_buffer_bad    bug runs= 2000 fail=  155 (  7.8%) first=21 setup_err=0 secs=17.69
+cell stress    circular_buffer_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.75
+cell stress    deadlock01_bad         bug runs= 1133 fail=   20 (  1.8%) first=71 setup_err=0 secs=29.96
+cell stress    din_phil2_sat          bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=22.22
+cell stress    din_phil2_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.76
+cell stress    din_phil3_sat          bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=23.31
+cell stress    din_phil3_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.82
+cell stress    din_phil4_sat          bug runs= 2000 fail= 1997 ( 99.8%) first=1 setup_err=0 secs=22.97
+cell stress    din_phil4_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.88
+cell stress    din_phil5_sat          bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=22.72
+cell stress    din_phil5_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.87
+cell stress    din_phil6_sat          bug runs= 2000 fail= 2000 (100.0%) first=1 setup_err=0 secs=23.04
+cell stress    din_phil6_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.87
+cell stress    din_phil7_sat          bug runs=   30 fail=   30 (100.0%) first=1 setup_err=0 secs=30.23
+cell stress    din_phil7_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.94
+cell stress    fanger01_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=3.12
+cell stress    fsbench_bad            bug runs= 1838 fail= 1838 (100.0%) first=1 setup_err=0 secs=29.94
+cell stress    fsbench_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=3.65
+cell stress    indexer_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=2.92
+cell stress    lazy01_bad             bug runs= 2000 fail=  764 ( 38.2%) first=1 setup_err=0 secs=20.19
+cell stress    lazy01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.83
+cell stress    micro_10_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.76
+cell stress    micro_2_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.61
+cell stress    micro_3_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.61
+cell stress    phase01_bad            bug runs=   30 fail=   30 (100.0%) first=1 setup_err=0 secs=30.28
+cell stress    phase01_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.81
+cell stress    queue_bad              bug runs= 2000 fail=  211 ( 10.6%) first=39 setup_err=0 secs=18.30
+cell stress    queue_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.79
+cell stress    reorder_10_bad         bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=19.78
+cell stress    reorder_20_bad         bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=23.23
+cell stress    reorder_3_bad          bug runs= 2000 fail=    1 (  0.1%) first=118 setup_err=0 secs=18.15
+cell stress    reorder_4_bad          bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=18.55
+cell stress    reorder_5_bad          bug runs= 2000 fail=    1 (  0.1%) first=1002 setup_err=0 secs=18.61
+cell stress    stack_bad              bug runs= 2000 fail=  229 ( 11.4%) first=28 setup_err=0 secs=18.44
+cell stress    stack_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.80
+cell stress    stateful01_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.79
+cell stress    stateful06_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.80
+cell stress    stateful20_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.82
+cell stress    sync01_bad             bug runs=   30 fail=   30 (100.0%) first=1 setup_err=0 secs=30.25
+cell stress    sync01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=2.03
+cell stress    sync02_bad             bug runs=   30 fail=   30 (100.0%) first=1 setup_err=0 secs=30.26
+cell stress    sync02_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=8.79
+cell stress    token_ring_bad         bug runs= 2000 fail=    4 (  0.2%) first=417 setup_err=0 secs=16.16
+cell stress    twostage_100_bad       bug runs=  854 fail=    0 (  0.0%) first=- setup_err=0 secs=29.98
+cell stress    twostage_bad           bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=17.92
+cell stress    wronglock_3_bad        bug runs= 2000 fail=    1 (  0.1%) first=1235 setup_err=0 secs=18.48
+cell stress    wronglock_bad          bug runs= 2000 fail=    0 (  0.0%) first=- setup_err=0 secs=19.52
+cell stress    lost_update            bug runs= 2000 fail=  101 (  5.0%) first=10 setup_err=0 secs=17.78
+cell stress    toctou                 bug runs= 2000 fail=  110 (  5.5%) first=30 setup_err=0 secs=17.90
+cell stress    abba_deadlock          bug runs= 1065 fail=   21 (  2.0%) first=58 setup_err=0 secs=30.57
+cell stress    lost_wakeup            bug runs=  685 fail=   24 (  3.5%) first=19 setup_err=0 secs=30.37
+cell stress    order_violation        bug runs= 2000 fail=    6 (  0.3%) first=179 setup_err=0 secs=17.89
+cell stress    double_free            bug runs= 2000 fail=    1 (  0.1%) first=1697 setup_err=0 secs=18.43
+cell stress    spin_wait              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.89
+cell stress    contended_mutex        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=6.38
+[phase7] tool stress done in 856s
+cell rr-chaos  account_bad            bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=21.51
+cell rr-chaos  account_ok             ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=3.97
+cell rr-chaos  arithmetic_prog_bad    bug runs=  300 fail=  300 (100.0%) first=1 setup_err=0 secs=29.28
+cell rr-chaos  arithmetic_prog_ok     ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.55
+cell rr-chaos  bluetooth_driver_bad   bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=23.79
+cell rr-chaos  carter01_bad           bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=30.20
+cell rr-chaos  circular_buffer_bad    bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=25.46
+cell rr-chaos  circular_buffer_ok     ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.15
+cell rr-chaos  deadlock01_bad         bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=25.68
+cell rr-chaos  din_phil2_sat          bug runs=  300 fail=  300 (100.0%) first=1 setup_err=0 secs=25.67
+cell rr-chaos  din_phil2_unsat        ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.35
+cell rr-chaos  din_phil3_sat          bug runs=  300 fail=  300 (100.0%) first=1 setup_err=0 secs=26.84
+cell rr-chaos  din_phil3_unsat        ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=5.35
+cell rr-chaos  din_phil4_sat          bug runs=  300 fail=  300 (100.0%) first=1 setup_err=0 secs=27.51
+cell rr-chaos  din_phil4_unsat        ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.50
+cell rr-chaos  din_phil5_sat          bug runs=  300 fail=  300 (100.0%) first=1 setup_err=0 secs=29.80
+cell rr-chaos  din_phil5_unsat        ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.56
+cell rr-chaos  din_phil6_sat          bug runs=  300 fail=  300 (100.0%) first=1 setup_err=0 secs=31.11
+cell rr-chaos  din_phil6_unsat        ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.76
+cell rr-chaos  din_phil7_sat          bug runs=    9 fail=    9 (100.0%) first=1 setup_err=0 secs=45.14
+cell rr-chaos  din_phil7_unsat        ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=5.43
+cell rr-chaos  fanger01_ok            ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=5.21
+cell rr-chaos  fsbench_bad            bug runs=  186 fail=  186 (100.0%) first=1 setup_err=0 secs=44.84
+cell rr-chaos  fsbench_ok             ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=9.81
+cell rr-chaos  indexer_ok             ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=7.36
+cell rr-chaos  lazy01_bad             bug runs=  300 fail=  150 ( 50.0%) first=4 setup_err=0 secs=23.40
+cell rr-chaos  lazy01_ok              ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.30
+cell rr-chaos  micro_10_ok            ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.52
+cell rr-chaos  micro_2_ok             ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=3.81
+cell rr-chaos  micro_3_ok             ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=3.98
+cell rr-chaos  phase01_bad            bug runs=    9 fail=    9 (100.0%) first=1 setup_err=0 secs=45.15
+cell rr-chaos  phase01_ok             ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.29
+cell rr-chaos  queue_bad              bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=25.08
+cell rr-chaos  queue_ok               ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.42
+cell rr-chaos  reorder_10_bad         bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=34.72
+cell rr-chaos  reorder_20_bad         bug runs=  298 fail=    0 (  0.0%) first=- setup_err=0 secs=44.78
+cell rr-chaos  reorder_3_bad          bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=27.05
+cell rr-chaos  reorder_4_bad          bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=26.24
+cell rr-chaos  reorder_5_bad          bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=25.60
+cell rr-chaos  stack_bad              bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=25.16
+cell rr-chaos  stack_ok               ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.18
+cell rr-chaos  stateful01_ok          ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.08
+cell rr-chaos  stateful06_ok          ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.17
+cell rr-chaos  stateful20_ok          ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.27
+cell rr-chaos  sync01_bad             bug runs=    9 fail=    9 (100.0%) first=1 setup_err=0 secs=45.14
+cell rr-chaos  sync01_ok              ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=4.28
+cell rr-chaos  sync02_bad             bug runs=    9 fail=    9 (100.0%) first=1 setup_err=0 secs=45.14
+cell rr-chaos  sync02_ok              ok  runs=   50 fail=    1 (  2.0%) first=22 setup_err=0 secs=5.24
+cell rr-chaos  token_ring_bad         bug runs=  300 fail=    2 (  0.7%) first=17 setup_err=0 secs=24.95
+cell rr-chaos  twostage_100_bad       bug runs=  100 fail=    0 (  0.0%) first=- setup_err=0 secs=45.22
+cell rr-chaos  twostage_bad           bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=26.04
+cell rr-chaos  wronglock_3_bad        bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=27.47
+cell rr-chaos  wronglock_bad          bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=33.27
+cell rr-chaos  lost_update            bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=24.68
+cell rr-chaos  toctou                 bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=23.12
+cell rr-chaos  abba_deadlock          bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=25.10
+cell rr-chaos  lost_wakeup            bug runs=  300 fail=    1 (  0.3%) first=159 setup_err=0 secs=25.45
+cell rr-chaos  order_violation        bug runs=  300 fail=   96 ( 32.0%) first=8 setup_err=0 secs=23.84
+cell rr-chaos  double_free            bug runs=  300 fail=    0 (  0.0%) first=- setup_err=0 secs=24.96
+cell rr-chaos  spin_wait              ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=5.07
+cell rr-chaos  contended_mutex        ok  runs=   50 fail=    0 (  0.0%) first=- setup_err=0 secs=7.26
+[phase7] tool rr-chaos done in 1194s
+cell fifo      account_bad            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.95
+cell fifo      account_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.79
+cell fifo      arithmetic_prog_bad    bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.36
+cell fifo      arithmetic_prog_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.80
+cell fifo      bluetooth_driver_bad   bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.84
+cell fifo      carter01_bad           bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.02
+cell fifo      circular_buffer_bad    bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.93
+cell fifo      circular_buffer_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.79
+cell fifo      deadlock01_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.92
+cell fifo      din_phil2_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.28
+cell fifo      din_phil2_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.78
+cell fifo      din_phil3_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.35
+cell fifo      din_phil3_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.80
+cell fifo      din_phil4_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.42
+cell fifo      din_phil4_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.80
+cell fifo      din_phil5_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.50
+cell fifo      din_phil5_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.83
+cell fifo      din_phil6_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.67
+cell fifo      din_phil6_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.83
+cell fifo      din_phil7_sat          bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=42.19
+cell fifo      din_phil7_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.89
+cell fifo      fanger01_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.85
+cell fifo      fsbench_bad            bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=6.68
+cell fifo      fsbench_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.27
+cell fifo      indexer_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.06
+cell fifo      lazy01_bad             bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.35
+cell fifo      lazy01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.79
+cell fifo      micro_10_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.90
+cell fifo      micro_2_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.77
+cell fifo      micro_3_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.78
+cell fifo      phase01_bad            bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.01
+cell fifo      phase01_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.79
+cell fifo      queue_bad              bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.92
+cell fifo      queue_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.79
+cell fifo      reorder_10_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.70
+cell fifo      reorder_20_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=5.51
+cell fifo      reorder_3_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.92
+cell fifo      reorder_4_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.04
+cell fifo      reorder_5_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.13
+cell fifo      stack_bad              bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.95
+cell fifo      stack_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.75
+cell fifo      stateful01_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.80
+cell fifo      stateful06_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.78
+cell fifo      stateful20_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell fifo      sync01_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.10
+cell fifo      sync01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.80
+cell fifo      sync02_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.24
+cell fifo      sync02_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.91
+cell fifo      token_ring_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.98
+cell fifo      twostage_100_bad       bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=13.25
+cell fifo      twostage_bad           bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.83
+cell fifo      wronglock_3_bad        bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.99
+cell fifo      wronglock_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.51
+cell fifo      lost_update            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.81
+cell fifo      toctou                 bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.95
+cell fifo      abba_deadlock          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.94
+cell fifo      lost_wakeup            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.95
+cell fifo      order_violation        bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.84
+cell fifo      double_free            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.99
+cell fifo      spin_wait              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.85
+cell fifo      contended_mutex        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=5.57
+[phase7] tool fifo done in 360s
+cell pct-d1    account_bad            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.07
+cell pct-d1    account_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.82
+cell pct-d1    arithmetic_prog_bad    bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.55
+cell pct-d1    arithmetic_prog_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.85
+cell pct-d1    bluetooth_driver_bad   bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.00
+cell pct-d1    carter01_bad           bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.35
+cell pct-d1    circular_buffer_bad    bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.01
+cell pct-d1    circular_buffer_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.80
+cell pct-d1    deadlock01_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.03
+cell pct-d1    din_phil2_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.50
+cell pct-d1    din_phil2_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.80
+cell pct-d1    din_phil3_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.60
+cell pct-d1    din_phil3_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.86
+cell pct-d1    din_phil4_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.60
+cell pct-d1    din_phil4_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.87
+cell pct-d1    din_phil5_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.84
+cell pct-d1    din_phil5_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.89
+cell pct-d1    din_phil6_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.94
+cell pct-d1    din_phil6_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.91
+cell pct-d1    din_phil7_sat          bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=42.45
+cell pct-d1    din_phil7_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.99
+cell pct-d1    fanger01_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.94
+cell pct-d1    fsbench_bad            bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=7.33
+cell pct-d1    fsbench_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.93
+cell pct-d1    indexer_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.64
+cell pct-d1    lazy01_bad             bug runs= 1000 fail=  477 ( 47.7%) first=2 setup_err=0 secs=3.77
+cell pct-d1    lazy01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.82
+cell pct-d1    micro_10_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.97
+cell pct-d1    micro_2_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.80
+cell pct-d1    micro_3_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.82
+cell pct-d1    phase01_bad            bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.13
+cell pct-d1    phase01_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.79
+cell pct-d1    queue_bad              bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.90
+cell pct-d1    queue_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.78
+cell pct-d1    reorder_10_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.84
+cell pct-d1    reorder_20_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=5.60
+cell pct-d1    reorder_3_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.17
+cell pct-d1    reorder_4_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.45
+cell pct-d1    reorder_5_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.53
+cell pct-d1    stack_bad              bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.04
+cell pct-d1    stack_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-d1    stateful01_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-d1    stateful06_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-d1    stateful20_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-d1    sync01_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=44.24
+cell pct-d1    sync01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.82
+cell pct-d1    sync02_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.47
+cell pct-d1    sync02_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.95
+cell pct-d1    token_ring_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.25
+cell pct-d1    twostage_100_bad       bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=14.86
+cell pct-d1    twostage_bad           bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.02
+cell pct-d1    wronglock_3_bad        bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.31
+cell pct-d1    wronglock_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.75
+cell pct-d1    lost_update            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.95
+cell pct-d1    toctou                 bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.76
+cell pct-d1    abba_deadlock          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.97
+cell pct-d1    lost_wakeup            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.05
+cell pct-d1    order_violation        bug runs= 1000 fail=  479 ( 47.9%) first=2 setup_err=0 secs=4.04
+cell pct-d1    double_free            bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.05
+cell pct-d1    spin_wait              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=5.01
+cell pct-d1    contended_mutex        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=6.34
+[phase7] tool pct-d1 done in 374s
+cell pct-d2    account_bad            bug runs= 1000 fail=    8 (  0.8%) first=116 setup_err=0 secs=4.12
+cell pct-d2    account_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.83
+cell pct-d2    arithmetic_prog_bad    bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.50
+cell pct-d2    arithmetic_prog_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.87
+cell pct-d2    bluetooth_driver_bad   bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=3.99
+cell pct-d2    carter01_bad           bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.31
+cell pct-d2    circular_buffer_bad    bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.78
+cell pct-d2    circular_buffer_ok     ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.84
+cell pct-d2    deadlock01_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.10
+cell pct-d2    din_phil2_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.50
+cell pct-d2    din_phil2_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-d2    din_phil3_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.47
+cell pct-d2    din_phil3_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.83
+cell pct-d2    din_phil4_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.62
+cell pct-d2    din_phil4_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.86
+cell pct-d2    din_phil5_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=5.40
+cell pct-d2    din_phil5_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.91
+cell pct-d2    din_phil6_sat          bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=4.94
+cell pct-d2    din_phil6_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.92
+cell pct-d2    din_phil7_sat          bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.06
+cell pct-d2    din_phil7_unsat        ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.96
+cell pct-d2    fanger01_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.95
+cell pct-d2    fsbench_bad            bug runs= 1000 fail= 1000 (100.0%) first=1 setup_err=0 secs=8.05
+cell pct-d2    fsbench_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.47
+cell pct-d2    indexer_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.18
+cell pct-d2    lazy01_bad             bug runs= 1000 fail=  576 ( 57.6%) first=1 setup_err=0 secs=4.35
+cell pct-d2    lazy01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.84
+cell pct-d2    micro_10_ok            ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.98
+cell pct-d2    micro_2_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.80
+cell pct-d2    micro_3_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.83
+cell pct-d2    phase01_bad            bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.51
+cell pct-d2    phase01_ok             ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=1.41
+cell pct-d2    queue_bad              bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.12
+cell pct-d2    queue_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.82
+cell pct-d2    reorder_10_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=5.00
+cell pct-d2    reorder_20_bad         bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=5.97
+cell pct-d2    reorder_3_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.21
+cell pct-d2    reorder_4_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.38
+cell pct-d2    reorder_5_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=5.04
+cell pct-d2    stack_bad              bug runs= 1000 fail=    2 (  0.2%) first=403 setup_err=0 secs=4.04
+cell pct-d2    stack_ok               ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-d2    stateful01_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-d2    stateful06_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-d2    stateful20_ok          ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.81
+cell pct-d2    sync01_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=43.56
+cell pct-d2    sync01_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.85
+cell pct-d2    sync02_bad             bug runs=  500 fail=  500 (100.0%) first=1 setup_err=0 secs=44.09
+cell pct-d2    sync02_ok              ok  runs=  200 fail=    0 (  0.0%) first=- setup_err=0 secs=0.98
+cell pct-d2    token_ring_bad         bug runs= 1000 fail=  102 ( 10.2%) first=11 setup_err=0 secs=4.36
+cell pct-d2    twostage_100_bad       bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=11.53
+cell pct-d2    twostage_bad           bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.12
+cell pct-d2    wronglock_3_bad        bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.32
+cell pct-d2    wronglock_bad          bug runs= 1000 fail=    0 (  0.0%) first=- setup_err=0 secs=4.79

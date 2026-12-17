@@ -1,0 +1,1 @@
+{"runs": 50, "seconds": 7.2578, "outcomes": "..................................................", "notes": [], "tool": "rr-chaos", "bench": "contended_mutex", "buggy": false}

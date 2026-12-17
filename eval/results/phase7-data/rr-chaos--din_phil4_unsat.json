@@ -1,0 +1,1 @@
+{"runs": 50, "seconds": 4.4982, "outcomes": "..................................................", "notes": [], "tool": "rr-chaos", "bench": "din_phil4_unsat", "buggy": false}

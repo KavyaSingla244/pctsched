@@ -1,0 +1,1 @@
+{"runs": 50, "seconds": 3.809, "outcomes": "..................................................", "notes": [], "tool": "rr-chaos", "bench": "micro_2_ok", "buggy": false}
