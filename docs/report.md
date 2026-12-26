@@ -15,8 +15,10 @@ buffer), a supervisor that classifies crashes and hangs (deadlock cycles from
 mutex owners, symbolized stacks), seeded replay with core capture for GDB, and a
 multi-CPU mode.
 
-On our own bug corpus and the 53-program SCTBench *concurrent-software*
-suite, pctsched finds ordering bugs far faster than Linux's scheduler (an order
+On our own bug corpus, the 53-program SCTBench *concurrent-software*
+suite and five real-application bugs (where, given equal time, it found 4
+against rr --chaos's 1, and was the only tool to find a real pbzip2 crash),
+pctsched finds ordering bugs far faster than Linux's scheduler (an order
 violation in 41% of runs versus 0 in 2000), reproduces failures from their seed
 60–100% of the time, and adds only 5–20% to a run's own time. But most SCTBench
 bugs need a thread switch *between two adjacent statements*, and the points at
@@ -204,6 +206,24 @@ pctsched's setup (loading the scheduler, calibration) is ~150 ms per campaign;
 over a 1000-run campaign that is 0.15 ms per run. Busy-waiting programs are the
 exception: 5× slower on one CPU, where the spinner holds the CPU until the
 starvation guard demotes it (no penalty on two CPUs).
+
+### 4.6 Real applications versus rr (eval/results/realapps.md)
+
+Five real-application bugs from SCTBench (aget, pbzip2 0.9.4, the JDK 1.4
+StringBuffer port, SafeStack, qsort_mt) and a bug-free control (bzip2smp), each
+tool given the same wall-clock budget per program (2 min; pbzip2 5 min):
+
+| tool | bugs found (of 5) | notes |
+|---|---|---|
+| pctsched PCT d=3 | **4** | the only tool to find pbzip2 (28 crashes, first after 4.6 s) |
+| pctsched 2 CPUs | 3 | best pctsched mode on aget (1.0%) |
+| Linux default | 3 | best on aget (4.7%) |
+| Linux + stress-ng | 3 | best on qsort_mt (0.31%) |
+| rr --chaos | 1 | StringBuffer 26% per run, ~5 runs/s |
+
+On StringBuffer pctsched fails 51% of runs at ~130 runs/s, against rr's 26% at
+~5 runs/s. No tool found SafeStack (an instruction-level lock-free race) and
+none raised a false alarm on bzip2smp.
 
 ## 5. Limitations and threats to validity
 

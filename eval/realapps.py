@@ -210,7 +210,8 @@ def cmd_report(args):
             o = r["outcomes"].replace("S", "")
             fails = sum(c in "CHE" for c in o)
             first = next((r["ends"][i] for i, c in enumerate(r["outcomes"]) if c in "CHE"), None)
-            s = f"{fails}/{len(o)} ({100 * fails / max(1, len(o)):.1f}%)"
+            pct = 100 * fails / max(1, len(o))
+            s = f"{fails}/{len(o)} ({pct:.1f}%)" if pct >= 1 or pct == 0 else f"{fails}/{len(o)} ({pct:.2g}%)"
             if fails:
                 s = f"**{s}**, first at {first:.1f} s"
             elif not PROGRAMS[p][0]:

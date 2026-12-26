@@ -1,0 +1,90 @@
+task=realapps date=2026-12-18T00:03:27+05:30 kernel=7.0.0-44-generic user=kavya-singla
+sched_ext state before: disabled
+
+rr Zen workaround: Zen workaround does not stick. Please see https://github.com/rr-debugger/rr/wiki/Zen; check: Zen workaround disabled
+===== realapps check: python3 /home/kavya-singla/scheduler_project/eval/realapps.py run --budget-scale 0.03 --out /home/kavya-singla/scheduler_project/logs/realapps-check --tools rr-chaos,pct-d3,pct-2cpu (timeout 900s)
+[realapps] tools rr-chaos, pct-d3, pct-2cpu; programs aget, stringbuffer, safestack, qsort_mt, pbzip2, bzip2smp
+cell rr-chaos  aget          runs=    33 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=4s
+cell rr-chaos  stringbuffer  runs=    38 fail=    11 ( 28.9%) first_at=0.353s setup_err=0 wall=4s
+cell rr-chaos  safestack     runs=    39 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=4s
+cell rr-chaos  qsort_mt      runs=    58 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=4s
+cell rr-chaos  pbzip2        runs=    22 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=10s
+cell rr-chaos  bzip2smp      runs=     9 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=1s
+cell pct-d3    aget          runs=   942 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=4s
+cell pct-d3    stringbuffer  runs=  1138 fail=   639 ( 56.2%) first_at=0.02s setup_err=0 wall=4s
+cell pct-d3    safestack     runs=  1113 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=4s
+cell pct-d3    qsort_mt      runs=  1340 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=4s
+cell pct-d3    pbzip2        runs=    20 fail=     1 (  5.0%) first_at=6.526s setup_err=0 wall=12s
+cell pct-d3    bzip2smp      runs=    20 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=1s
+cell pct-2cpu  aget          runs=   874 fail=     9 (  1.0%) first_at=0.101s setup_err=0 wall=4s
+cell pct-2cpu  stringbuffer  runs=  1159 fail=   118 ( 10.2%) first_at=0.281s setup_err=0 wall=4s
+cell pct-2cpu  safestack     runs=  1117 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=4s
+cell pct-2cpu  qsort_mt      runs=  1348 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=4s
+cell pct-2cpu  pbzip2        runs=    20 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=26s
+cell pct-2cpu  bzip2smp      runs=    20 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=2s
+===== realapps check: exit status 0
+===== sched_ext state after: disabled
+
+===== realapps: systemd-inhibit --what=sleep:idle:handle-lid-switch --who=run_root.sh --why=evaluation-run python3 /home/kavya-singla/scheduler_project/eval/realapps.py run (timeout 10800s)
+[realapps] tools default, stress, rr-chaos, pct-d2, pct-d3, pct-2cpu; programs aget, stringbuffer, safestack, qsort_mt, pbzip2, bzip2smp
+cell default   aget          runs= 11719 fail=   545 (  4.7%) first_at=0.265s setup_err=0 wall=120s
+cell default   stringbuffer  runs= 16167 fail=   123 (  0.8%) first_at=2.179s setup_err=0 wall=120s
+cell default   safestack     runs= 16882 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=120s
+cell default   qsort_mt      runs= 19318 fail=     2 (  0.0%) first_at=31.25s setup_err=0 wall=120s
+cell default   pbzip2        runs=   302 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=300s
+cell default   bzip2smp      runs=  1182 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=30s
+cell stress    aget          runs=  8137 fail=     2 (  0.0%) first_at=37.265s setup_err=0 wall=120s
+cell stress    stringbuffer  runs= 12168 fail=   136 (  1.1%) first_at=0.739s setup_err=0 wall=120s
+cell stress    safestack     runs= 10544 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=120s
+cell stress    qsort_mt      runs= 10442 fail=    32 (  0.3%) first_at=1.335s setup_err=0 wall=120s
+cell stress    pbzip2        runs=  1902 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=300s
+cell stress    bzip2smp      runs=   401 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=30s
+cell rr-chaos  aget          runs=   683 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=120s
+cell rr-chaos  stringbuffer  runs=   508 fail=   134 ( 26.4%) first_at=0.337s setup_err=0 wall=120s
+cell rr-chaos  safestack     runs=   482 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=120s
+cell rr-chaos  qsort_mt      runs=   683 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=120s
+cell rr-chaos  pbzip2        runs=   397 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=301s
+cell rr-chaos  bzip2smp      runs=    91 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=30s
+cell pct-d2    aget          runs= 13694 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=121s
+cell pct-d2    stringbuffer  runs= 16135 fail=  7957 ( 49.3%) first_at=0.036s setup_err=0 wall=120s
+cell pct-d2    safestack     runs= 14690 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=120s
+cell pct-d2    qsort_mt      runs= 18020 fail=     1 (  0.0%) first_at=73.704s setup_err=0 wall=121s
+cell pct-d2    pbzip2        runs=   467 fail=    23 (  4.9%) first_at=5.88s setup_err=0 wall=302s
+cell pct-d2    bzip2smp      runs=   647 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=30s
+cell pct-d3    aget          runs= 14137 fail=     1 (  0.0%) first_at=14.015s setup_err=0 wall=120s
+cell pct-d3    stringbuffer  runs= 15522 fail=  7914 ( 51.0%) first_at=0.037s setup_err=0 wall=120s
+cell pct-d3    safestack     runs= 15097 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=120s
+cell pct-d3    qsort_mt      runs= 17400 fail=     1 (  0.0%) first_at=58.785s setup_err=0 wall=120s
+cell pct-d3    pbzip2        runs=   528 fail=    28 (  5.3%) first_at=4.563s setup_err=0 wall=304s
+cell pct-d3    bzip2smp      runs=   652 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=30s
+cell pct-2cpu  aget          runs= 13602 fail=   140 (  1.0%) first_at=1.604s setup_err=0 wall=120s
+cell pct-2cpu  stringbuffer  runs= 15923 fail=  1981 ( 12.4%) first_at=0.091s setup_err=0 wall=120s
+cell pct-2cpu  safestack     runs= 15705 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=120s
+cell pct-2cpu  qsort_mt      runs= 17165 fail=     8 (  0.0%) first_at=11.921s setup_err=0 wall=120s
+cell pct-2cpu  pbzip2        runs=   285 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=304s
+cell pct-2cpu  bzip2smp      runs=   753 fail=     0 (  0.0%) first_at=-s setup_err=0 wall=30s
+===== realapps: exit status 0
+===== sched_ext state after: disabled
+
+rr Zen workaround reset: Zen workaround disabled
+recent sched_ext kernel messages:
+[18830.676309] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[18837.384069] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[18837.538377] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[18844.408969] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[18844.577214] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[18845.579997] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[18845.748158] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[18871.041394] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[18871.206221] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[19093.671284] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[19093.831283] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[19149.452333] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[19149.609355] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[19151.519361] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[19151.670488] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[19164.682765] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[19164.748115] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[19174.348758] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[19174.446511] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[19179.634953] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)

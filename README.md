@@ -54,6 +54,7 @@ the bug in a few runs, shows the schedule, replays it, and opens the crash in GD
 | default-scheduler baseline | `python3 eval/baseline.py` | `eval/results/baseline-v2.json` |
 | race-window sweep | `sudo scripts/run_root.sh window` | `eval/results/window-sweep.md` |
 | SCTBench + corpus, 8 tools | `sudo scripts/run_root.sh phase7` | `eval/results/phase7.md` |
+| real-application bugs vs rr | `sudo scripts/run_root.sh realapps` | `eval/results/realapps.md` |
 | overhead (interleaved) | `sudo scripts/run_root.sh overhead` | `eval/results/overhead.md` |
 
 `scripts/run_root.sh` runs any root step and logs it to `logs/`.
