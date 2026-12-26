@@ -40,7 +40,8 @@ public:
 
     // Index an ELF file by its build-id. Returns false if it can't be read.
     bool add_file(const std::string &path);
-    // Index an executable and every shared library it loads (via ldd).
+    // Index an executable and every shared library it loads (via ldd). For a
+    // script, also every ELF binary the script names by path.
     void add_program(const std::string &exe);
 
     // `return_address`: the address is a return address (every frame but the
@@ -55,6 +56,10 @@ public:
 private:
     Frame resolve(ElfFile &f, uint64_t file_offset, bool return_address);
     ElfFile *by_path(const std::string &path);
+    ElfFile *find_system(const std::string &hex_build_id);
+
+    bool system_scanned_ = false;
+    std::map<std::string, std::string> system_ids_;  // build-id -> library path
 
     std::map<std::string, std::unique_ptr<ElfFile>> by_build_id_;  // hex build-id
     std::map<std::string, ElfFile *> by_path_;

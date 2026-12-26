@@ -26,6 +26,38 @@ add_executable(pcttrace src/pcttrace.cpp)
 target_link_libraries(pcttrace PRIVATE pct_trace)
 target_compile_options(pcttrace PRIVATE -Wall -Wextra)
 
+# ---- Tests (no root): ctest --test-dir build ----
+enable_testing()
+add_executable(test_trace tests/test_trace.cpp)
+target_link_libraries(test_trace PRIVATE pct_trace)
+set(SYNTH ${CMAKE_BINARY_DIR}/synthetic.pcttrace)
+add_test(NAME trace_roundtrip COMMAND test_trace ${SYNTH})
+
+find_package(Threads REQUIRED)
+add_executable(hang_targets tests/hang_targets.c)
+target_compile_options(hang_targets PRIVATE -O0 -g -fno-omit-frame-pointer)
+target_link_libraries(hang_targets PRIVATE Threads::Threads)
+add_executable(test_inspect tests/test_inspect.cpp)
+target_compile_options(test_inspect PRIVATE -O0 -g -fno-omit-frame-pointer)
+target_link_libraries(test_inspect PRIVATE pct_inspect)
+add_test(NAME hang_inspection COMMAND test_inspect $<TARGET_FILE:hang_targets>)
+add_executable(test_launcher tests/test_launcher.cpp src/launcher.cpp)
+target_compile_options(test_launcher PRIVATE -O0 -g)
+target_link_libraries(test_launcher PRIVATE pct_inspect pct_trace)
+add_executable(test_symbolize tests/test_symbolize.cpp)
+target_compile_options(test_symbolize PRIVATE -O0 -g)
+target_link_libraries(test_symbolize PRIVATE pct_inspect Threads::Threads)
+add_test(NAME symbolize_fallbacks COMMAND test_symbolize)
+add_test(NAME launcher_capture COMMAND test_launcher $<TARGET_FILE:hang_targets>)
+add_test(NAME pcttrace_info COMMAND pcttrace info ${SYNTH})
+add_test(NAME pcttrace_schedule COMMAND pcttrace schedule ${SYNTH})
+add_test(NAME pcttrace_perfetto COMMAND pcttrace perfetto ${SYNTH} ${CMAKE_BINARY_DIR}/synthetic.json)
+add_test(NAME perfetto_json_valid
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/check_perfetto.py ${CMAKE_BINARY_DIR}/synthetic.json)
+set_tests_properties(pcttrace_info pcttrace_schedule pcttrace_perfetto
+  PROPERTIES DEPENDS trace_roundtrip)
+set_tests_properties(perfetto_json_valid PROPERTIES DEPENDS pcttrace_perfetto)
+
 if(NOT PCT_BUILD_BPF)
   return()
 endif()
@@ -96,34 +128,6 @@ target_link_libraries(pctsched PRIVATE PkgConfig::LIBBPF pct_trace pct_inspect)
 target_compile_definitions(pctsched PRIVATE
   PCT_BPF_OBJ="${CMAKE_BINARY_DIR}/pct.bpf.o")
 target_compile_options(pctsched PRIVATE -Wall -Wextra)
-
-# ---- Tests (no root): ctest --test-dir build ----
-enable_testing()
-add_executable(test_trace tests/test_trace.cpp)
-target_link_libraries(test_trace PRIVATE pct_trace)
-set(SYNTH ${CMAKE_BINARY_DIR}/synthetic.pcttrace)
-add_test(NAME trace_roundtrip COMMAND test_trace ${SYNTH})
-
-find_package(Threads REQUIRED)
-add_executable(hang_targets tests/hang_targets.c)
-target_compile_options(hang_targets PRIVATE -O0 -g -fno-omit-frame-pointer)
-target_link_libraries(hang_targets PRIVATE Threads::Threads)
-add_executable(test_inspect tests/test_inspect.cpp)
-target_compile_options(test_inspect PRIVATE -O0 -g -fno-omit-frame-pointer)
-target_link_libraries(test_inspect PRIVATE pct_inspect)
-add_test(NAME hang_inspection COMMAND test_inspect $<TARGET_FILE:hang_targets>)
-add_executable(test_launcher tests/test_launcher.cpp src/launcher.cpp)
-target_compile_options(test_launcher PRIVATE -O0 -g)
-target_link_libraries(test_launcher PRIVATE pct_inspect pct_trace)
-add_test(NAME launcher_capture COMMAND test_launcher $<TARGET_FILE:hang_targets>)
-add_test(NAME pcttrace_info COMMAND pcttrace info ${SYNTH})
-add_test(NAME pcttrace_schedule COMMAND pcttrace schedule ${SYNTH})
-add_test(NAME pcttrace_perfetto COMMAND pcttrace perfetto ${SYNTH} ${CMAKE_BINARY_DIR}/synthetic.json)
-add_test(NAME perfetto_json_valid
-  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/check_perfetto.py ${CMAKE_BINARY_DIR}/synthetic.json)
-set_tests_properties(pcttrace_info pcttrace_schedule pcttrace_perfetto
-  PROPERTIES DEPENDS trace_roundtrip)
-set_tests_properties(perfetto_json_valid PROPERTIES DEPENDS pcttrace_perfetto)
 
 # ---- PMU feasibility spike (option C) ----
 foreach(probe count kick timer irqwork)

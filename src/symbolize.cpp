@@ -6,9 +6,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cxxabi.h>
+
 #include <algorithm>
 #include <cinttypes>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -58,7 +61,8 @@ public:
         if (base_) munmap(const_cast<char *>(base_), size_);
     }
 
-    bool open(const std::string &path) {
+    // `symbols`: also index the symbol tables (false: build-id only, cheap).
+    bool open(const std::string &path, bool symbols = true) {
         path_ = path;
         int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
         if (fd < 0) return false;
@@ -79,18 +83,36 @@ public:
             !in_bounds(eh_->e_shoff, uint64_t(eh_->e_shnum) * sizeof(Elf64_Shdr)))
             return false;
         read_build_id();
-        read_symbols();
+        if (symbols) read_symbols();
         return true;
     }
 
     const std::string &path() const { return path_; }
     const std::string &build_id() const { return build_id_; }
     bool has_lines() const { return has_debug_line_; }
+    bool has_symtab() const { return has_symtab_; }
+    // File that addr2line should read for source lines (a debug file, if
+    // the symbols came from one).
+    const std::string &line_path() const { return line_path_.empty() ? path_ : line_path_; }
+
+    // A stripped library keeps only .dynsym (exported names). Its separate
+    // debug file has the full .symtab: use that for names and lines.
+    void take_debug_symbols(ElfFile &dbg) {
+        if (!dbg.has_symtab_) return;
+        syms_ = std::move(dbg.syms_);
+        objs_ = std::move(dbg.objs_);
+        has_symtab_ = true;
+        if (dbg.has_debug_line_) {
+            has_debug_line_ = true;
+            line_path_ = dbg.path_;
+        }
+    }
 
     // File offset -> link-time virtual address, via the PT_LOAD covering it.
     bool offset_to_vaddr(uint64_t off, uint64_t &vaddr) const {
         for (const Elf64_Phdr &p : phdrs()) {
-            if (p.p_type == PT_LOAD && off >= p.p_offset && off < p.p_offset + p.p_filesz) {
+            uint64_t len = p.p_filesz ? p.p_filesz : p.p_memsz;
+            if (p.p_type == PT_LOAD && off >= p.p_offset && off < p.p_offset + len) {
                 vaddr = off - p.p_offset + p.p_vaddr;
                 return true;
             }
@@ -179,7 +201,7 @@ private:
         bool have_symtab = false;
         for (unsigned i = 0; i < eh_->e_shnum; i++) {
             const Elf64_Shdr *sh = shdr(i);
-            if (sh->sh_type == SHT_SYMTAB) have_symtab = true;
+            if (sh->sh_type == SHT_SYMTAB) have_symtab = has_symtab_ = true;
             if (in_bounds(shstr->sh_offset, shstr->sh_size) && sh->sh_name < shstr->sh_size &&
                 strcmp(base_ + shstr->sh_offset + sh->sh_name, ".debug_line") == 0)
                 has_debug_line_ = true;
@@ -197,6 +219,10 @@ private:
                 if (!sym[j].st_value || sym[j].st_name >= str->sh_size) continue;
                 Sym s{sym[j].st_value, sym[j].st_size,
                       std::string(base_ + str->sh_offset + sym[j].st_name)};
+                // Versioned names in .symtab: "pthread_mutex_lock@@GLIBC_2.2.5".
+                if (size_t at = s.name.find('@'); at != std::string::npos && at > 0)
+                    s.name.resize(at);
+                if (s.name.empty()) continue;
                 if (type == STT_FUNC || type == STT_GNU_IFUNC)
                     syms_.push_back(std::move(s));
                 else if (type == STT_OBJECT && s.size)
@@ -223,7 +249,8 @@ private:
     size_t size_ = 0;
     const Elf64_Ehdr *eh_ = nullptr;
     std::vector<Sym> syms_, objs_;
-    bool has_debug_line_ = false;
+    bool has_debug_line_ = false, has_symtab_ = false;
+    std::string line_path_;
 };
 
 // ---- Symbolizer ----
@@ -235,6 +262,13 @@ bool Symbolizer::add_file(const std::string &path) {
     if (by_path_.count(path)) return true;
     auto f = std::make_unique<ElfFile>();
     if (!f->open(path) || f->build_id().empty()) return false;
+    if (!f->has_symtab() && !by_build_id_.count(f->build_id())) {
+        const std::string &id = f->build_id();
+        ElfFile dbg;
+        std::string dp = "/usr/lib/debug/.build-id/" + id.substr(0, 2) + "/" + id.substr(2) + ".debug";
+        if (access(dp.c_str(), R_OK) == 0 && dbg.open(dp) && dbg.build_id() == id)
+            f->take_debug_symbols(dbg);
+    }
     // The same file may arrive under several paths (relative on the command
     // line, absolute in /proc/pid/maps): keep one object per build-id.
     auto [it, inserted] = by_build_id_.try_emplace(f->build_id(), std::move(f));
@@ -242,7 +276,31 @@ bool Symbolizer::add_file(const std::string &path) {
     return true;
 }
 
+// A target given as a script ("#!/bin/sh ... exec ./server") runs other
+// binaries; index every existing ELF file the script names by path.
+static std::vector<std::string> elf_paths_in_script(const std::string &script) {
+    std::vector<std::string> out;
+    std::ifstream in(script);
+    char magic[2] = {};
+    if (!in.read(magic, 2) || magic[0] != '#' || magic[1] != '!') return out;
+    std::string dir = script.rfind('/') == std::string::npos ? "." : script.substr(0, script.rfind('/'));
+    std::string tok;
+    in.seekg(0);
+    while (in >> tok) {
+        while (!tok.empty() && strchr("\"';&|()<>`", tok.back())) tok.pop_back();
+        while (!tok.empty() && strchr("\"';&|()<>`", tok.front())) tok.erase(0, 1);
+        if (tok.empty() || tok.find('$') != std::string::npos) continue;
+        if (tok.find('/') == std::string::npos) continue;
+        std::string path = tok[0] == '/' ? tok : dir + "/" + tok;
+        std::ifstream f(path, std::ios::binary);
+        char m[4] = {};
+        if (f.read(m, 4) && memcmp(m, ELFMAG, SELFMAG) == 0) out.push_back(path);
+    }
+    return out;
+}
+
 void Symbolizer::add_program(const std::string &exe) {
+    for (const std::string &p : elf_paths_in_script(exe)) add_program(p);
     add_file(exe);
     // ldd prints "libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x...)" and
     // "/lib64/ld-linux-x86-64.so.2 (0x...)".
@@ -266,9 +324,49 @@ ElfFile *Symbolizer::by_path(const std::string &path) {
     return add_file(path) ? by_path_[path] : nullptr;
 }
 
+// An unknown build-id: a library the target loaded without ldd seeing it
+// (dlopen, or a program started by a wrapper). Look for it among the
+// system's shared libraries (the ldconfig cache) and separate debug files.
+ElfFile *Symbolizer::find_system(const std::string &id) {
+    if (!system_scanned_) {
+        system_scanned_ = true;
+        // "\tlibc.so.6 (libc6,x86-64) => /lib/x86_64-linux-gnu/libc.so.6"
+        if (FILE *p = popen("ldconfig -p 2>/dev/null", "r")) {
+            char line[1024];
+            while (fgets(line, sizeof(line), p)) {
+                const char *a = strstr(line, "=> ");
+                if (!a) continue;
+                std::string path(a + 3);
+                while (!path.empty() && (path.back() == '\n' || path.back() == ' ')) path.pop_back();
+                ElfFile f;
+                if (f.open(path, false) && !f.build_id().empty())
+                    system_ids_.emplace(f.build_id(), path);
+            }
+            pclose(p);
+        }
+    }
+    auto s = system_ids_.find(id);
+    if (s != system_ids_.end() && add_file(s->second)) {
+        auto it = by_build_id_.find(id);
+        if (it != by_build_id_.end()) return it->second.get();
+    }
+    // A separate debug file (/usr/lib/debug/.build-id/ab/cdef.debug) has the
+    // symbols and the program headers, though not the code itself.
+    std::string dbg = "/usr/lib/debug/.build-id/" + id.substr(0, 2) + "/" + id.substr(2) + ".debug";
+    if (access(dbg.c_str(), R_OK) == 0 && add_file(dbg)) {
+        auto it = by_build_id_.find(id);
+        if (it != by_build_id_.end()) return it->second.get();
+    }
+    return nullptr;
+}
+
 Frame Symbolizer::from_build_id(const unsigned char build_id[20], uint64_t file_offset,
                                 bool return_address) {
     auto it = by_build_id_.find(hex_build_id(build_id));
+    if (it == by_build_id_.end()) {
+        if (ElfFile *f = find_system(hex_build_id(build_id)))
+            return resolve(*f, file_offset, return_address);
+    }
     if (it == by_build_id_.end()) {
         Frame f;
         f.file = "build-id " + hex_build_id(build_id).substr(0, 12);
@@ -306,16 +404,22 @@ Frame Symbolizer::resolve(ElfFile &f, uint64_t file_offset, bool return_address)
     uint64_t look = return_address && vaddr ? vaddr - 1 : vaddr;
     uint64_t off = 0;
     if (f.lookup(look, fr.function, off)) {
+        if (fr.function.starts_with("_Z")) {
+            int status = 0;
+            char *d = abi::__cxa_demangle(fr.function.c_str(), nullptr, nullptr, &status);
+            if (status == 0 && d) fr.function = d;
+            free(d);
+        }
         fr.func_offset = vaddr - (look - off);
         fr.known = true;
     }
     if (f.has_lines()) {
-        auto key = std::make_pair(f.path(), look);
+        auto key = std::make_pair(f.line_path(), look);
         auto it = line_cache_.find(key);
         if (it == line_cache_.end()) {
             char cmd[1200];
             snprintf(cmd, sizeof(cmd), "addr2line -e %s 0x%" PRIx64 " 2>/dev/null",
-                     shell_quote(f.path()).c_str(), look);
+                     shell_quote(f.line_path()).c_str(), look);
             std::string out;
             if (FILE *p = popen(cmd, "r")) {
                 char buf[512];

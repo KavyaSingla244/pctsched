@@ -66,7 +66,7 @@ int main(int argc, char **argv) {
         bool ok = maps.locate(reinterpret_cast<uint64_t>(&marker_function), path, off);
         Frame f = ok ? sym.from_file_offset(path, off, false) : Frame{};
         printf("self: %s\n", f.str().c_str());
-        CHECK(ok && f.function == "_Z15marker_functionv", "self symbol: %s", f.function.c_str());
+        CHECK(ok && f.function == "marker_function()", "self symbol: %s", f.function.c_str());
         CHECK(f.source.find("test_inspect.cpp:") == 0, "self line: '%s'", f.source.c_str());
     }
 
