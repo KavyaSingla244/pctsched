@@ -169,8 +169,8 @@ It found a heap-use-after-free in nng's own `pipe_test`, at nng `main`
 confirmed with a widened-window reproduction, and a 9-line fix is tested. Details
 will be published once the maintainers have triaged it.
 
-**Upstream status:** reporting it privately to the nng maintainers; this line will
-be updated with the outcome.
+**Upstream status:** reported privately to the nng maintainers on 2026-12-26
+(GitHub security advisory, in triage).
 
 The hunt also exposed a bug in pctsched itself. Its starvation guard could let a
 low-priority thread starve until the kernel's sched_ext watchdog ejected the

@@ -29,8 +29,8 @@ not a benchmark bug with a known answer.
 All 12 failures share one ASan signature.
 
 **Details withheld.** The root cause, stack traces, recorded schedule, widened-window
-reproduction (30/30) and tested fix (0/30 after the fix) have been reported
-privately to the nng maintainers. They will be published here once the maintainers
+reproduction (30/30) and tested fix (0/30 after the fix) were reported
+privately to the nng maintainers on 2026-12-26 (GitHub security advisory). They will be published here once the maintainers
 have triaged the report.
 
 ## Other failures, not bugs in the targets
