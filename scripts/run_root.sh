@@ -345,8 +345,22 @@ run() {  # run <label> <timeout-seconds> <command...>
         fi
         echo "rr Zen workaround reset: $(python3 "$ZEN" --reset 2>&1 | tail -1)"
         ;;
+    wild|wild-resume)
+        # Bug hunt on current open-source code (eval/wild.py, ~2 h): 37
+        # targets x 3 pctsched modes, failing runs keep their traces.
+        if [ "$TASK" = wild ]; then
+            rm -rf "$LOGDIR/wild" "$LOGDIR/wild-check"
+            run "wild check" 900 python3 "$ROOT/eval/wild.py" run --budget-scale 0.05 \
+                --only thpool-lifecycle,pigz,nng-aio,libevent-basic --modes pct-d3,pct-2cpu
+            mv "$LOGDIR/wild" "$LOGDIR/wild-check"
+            run "wild" 14400 $NOSLEEP python3 "$ROOT/eval/wild.py" run
+        else
+            run "wild (resume)" 14400 $NOSLEEP python3 "$ROOT/eval/wild.py" run --resume
+        fi
+        chown -R "$SUDO_USER": "$LOGDIR/wild" "$LOGDIR/wild-check" 2>/dev/null
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume, overhead, demo, realapps, realapps-resume)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume, overhead, demo, realapps, realapps-resume, wild, wild-resume)"
         exit 2
         ;;
     esac

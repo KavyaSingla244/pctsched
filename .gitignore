@@ -5,3 +5,4 @@ logs/
 bpf/vmlinux.h
 demo/out/
 __pycache__/
+bench/wild/
