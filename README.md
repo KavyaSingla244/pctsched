@@ -7,12 +7,17 @@
 Some bugs appear only when threads run in an unlucky order, so they pass every test
 and then crash in production. pctsched forces those unlucky orders on any Linux
 program, with no recompilation, and saves the failing schedule so you can replay it.
+It is built for **ordering bugs**, where one thread's work lands before or between
+another's: use before initialisation, use after free, lost wake-ups. These are the
+bugs that data-race detectors such as ThreadSanitizer cannot see.
 
-- Found a **use-after-free in [nng](https://github.com/nanomsg/nng)**, a messaging
-  library, with no existing report I could find: 12 of 130 runs, against 0 of 3,200
-  under normal Linux.
+- Found a **use-after-free in the [nng](https://github.com/nanomsg/nng) messaging
+  library itself**, exposed by running nng's own unit tests, with no existing report I
+  could find: 12 of 130 runs, against 0 of 3,200 under normal Linux. ThreadSanitizer
+  flagged nothing in 330 runs (see [Why not ThreadSanitizer?](#why-not-threadsanitizer)).
 - Crashed **pbzip2** in 28 of 528 runs. Plain Linux, Linux under stress-ng, and
-  `rr --chaos` never did, given the same time.
+  `rr --chaos` never did, given the same time. (ThreadSanitizer's slowdown also
+  makes it crash; see below.)
 - **1.8× slowdown** in 2-CPU mode, against 22× for `rr --chaos`.
 
 ```text
@@ -104,7 +109,11 @@ flowchart LR
    between any two conflicting accesses*. Here it cannot always: steps are syscalls, thread
    creation, and overflows of a per-thread hardware **instruction counter**
    (every 1000 user instructions), because sched_ext cannot preempt at
-   arbitrary instructions.
+   arbitrary instructions. **With `--cpus 2` the guarantee does not hold at all.**
+   PCT's proof assumes one thread runs at a time, and on two CPUs the two
+   highest-priority threads run truly in parallel. That makes runs nondeterministic
+   and replay best-effort. The 2-CPU mode deliberately trades the bound for the
+   overlap that one CPU cannot create; it is a heuristic, measured empirically.
 3. **Record.** Every enqueue, dispatch, preemption, block, futex wait and
    priority change goes through a BPF ring buffer into a compact `.pcttrace`
    file, exportable to [Perfetto](https://ui.perfetto.dev).
@@ -131,20 +140,29 @@ preemption needed a hardware counter).
 | Linux | 3 | 7 | 1× |
 | Linux + stress-ng on every CPU | 3 | **16** | 4.2× |
 | `rr --chaos` | 1 | 3 | 22× |
-| pctsched, 1 CPU | **4**, incl. the only pbzip2 crash | 3 | 2.2× |
+| pctsched, 1 CPU | **4**, incl. pbzip2 | 3 | 2.2× |
 | pctsched, 2 CPUs | 3 | 11 | **1.8×** |
+| ThreadSanitizer, 30 runs (*reports*, not failures) | 4 | 15 | ~37× |
 
-- **Where pctsched wins:** bugs that need one thread's whole body to run in an
-  unusual order relative to another's. Only pctsched crashed pbzip2. It also hit a
-  textbook order violation in 41 % of runs, against 0 under Linux and 0.3 % under
-  stress-ng.
-- **Where it loses:** on the 23 "hard" benchmark bugs, plain stress-ng finds the
-  most (16, against 11 for 2-CPU pctsched). Most of those bugs need a preemption
-  between two adjacent statements, and a scheduler can switch threads only at its own
-  scheduling points (see [Limitations](#limitations)).
+- **What pctsched is for: ordering bugs.** These are bugs where one thread's work
+  must happen before, or between, another's: use before initialisation, free while
+  another thread still uses the object, or a lost wake-up. Of Linux, stress-ng and
+  rr, only pctsched crashed pbzip2. It also hit a textbook order violation in 41 % of runs, against 0 under
+  Linux and 0.3 % under stress-ng.
+- **What it is not for: races inside a few instructions.** Most of the 23 "hard"
+  benchmark bugs need a preemption between two adjacent statements, and a scheduler
+  can switch threads only at its own scheduling points. There pctsched loses, and
+  plainly. Single-CPU mode finds 3, *fewer than plain Linux's 7*, because running on
+  one CPU removes the parallel overlap those bugs need. Linux under stress-ng finds the
+  most (16), ahead of 2-CPU pctsched (11). For these bugs, use stress-ng or
+  ThreadSanitizer (see [Limitations](#limitations)).
 - **The 4 of 5 is generous:** two of the four (aget and qsort_mt) were single hits,
   in 14,137 and 17,400 runs, which a repeat run could miss.
-- No tool raised a false alarm on the bug-free control program.
+- **False alarms:** pctsched reports only real failures (crash, failed check or hang),
+  and raised none on any of the 27 bug-free programs. ThreadSanitizer reported races
+  or potential deadlocks in 10 of them.
+- **ThreadSanitizer counts differently:** its row counts runs with a relevant
+  report, not failures, and qsort_mt's race is not confirmed to be the known bug.
 
 "Real-app bugs" are five known bugs from the
 [SCTBench](https://github.com/mc-imperial/sctbench) suite, with equal wall-clock
@@ -152,6 +170,30 @@ time for each tool. The "hard benchmark bugs" are the 23 SCTBench and corpus bug
 that plain Linux rarely or never triggers. Slowdown is the geometric mean per run,
 setup included. Per-program tables are in [docs/report.md](docs/report.md#46-real-applications-versus-rr-evalresultsrealappsmd)
 and [eval/results/](eval/results/).
+
+### Why not ThreadSanitizer?
+
+ThreadSanitizer (TSan) answers a different question: it reports a **data race** when
+two unsynchronised accesses happen, without needing the unlucky order. On the
+same targets ([eval/results/tsan.md](eval/results/tsan.md)):
+
+- **TSan is better at data races.** It reported 15 of the 23 hard bugs in every one of
+  its 30 runs, more than any pctsched mode.
+- **It is blind to bugs between properly synchronised accesses:** ordering,
+  atomicity and object-lifetime bugs, and bugs on atomics. It missed 8 hard bugs, and
+  pctsched finds 7 of them. Together they found 22 of 23.
+- **The nng use-after-free is that kind of bug.** The free and the later use are
+  ordered by a lock and a reference count, so there is no race to report. TSan
+  flagged nothing in 330 runs of the unmodified test. It reports the bug only when a
+  widened window forces the order (29 of 30).
+- **TSan warns on programs that work.** It reported races or potential deadlocks in
+  10 of 27 bug-free programs, while pctsched raised no false alarms. It also costs
+  ~37× per run.
+
+So the two are complementary, not rivals: run TSan for races, and pctsched to
+*produce* failures TSan cannot see, with a schedule you can replay. TSan's slowdown
+also shifts timing: under it pbzip2 crashes, and StringBuffer fails its check, in
+every run.
 
 ### Bug hunt on current open-source code
 
@@ -164,7 +206,8 @@ AddressSanitizer:
 * [C-Thread-Pool](https://github.com/Pithikos/C-Thread-Pool)
 * [mbrossard/threadpool](https://github.com/mbrossard/threadpool)
 
-It found a heap-use-after-free in nng's own `pipe_test`, at nng `main`
+It found a heap-use-after-free in the nng library code, not in a test: nng's own unit
+test `pipe_test` ("pipe reject" case) is what exposed it, at nng `main`
 [a19fd17](https://github.com/nanomsg/nng/commit/a19fd17) (2026-12-11). The cause is
 confirmed with a widened-window reproduction, and a 9-line fix is tested. Details
 will be published once the maintainers have triaged it.
@@ -193,6 +236,30 @@ scheduler. It is now fixed, with a regression test.
   instructions, before it sets up its frame, loses the caller's frame.
 - Needs root and a sched_ext kernel; tested on x86-64 only.
 
+## Prior work, and what is new here
+
+- **PCT** (Burckhardt et al., Microsoft Research, ASPLOS 2010) is the algorithm.
+  pctsched did not invent it; it adapts PCT to a real kernel scheduler. The
+  multicore follow-up (PPCT, PLDI 2012, used in Microsoft's Cuzz) controls the
+  program through binary instrumentation instead.
+- **SECT** (Xu et al., USENIX Security 2026) also builds controlled concurrency
+  testing on sched_ext, but for the **Linux kernel**, inside a kernel fuzzer.
+- **scx_chaos** (Meta, Linux Plumbers 2025) is a sched_ext scheduler that schedules
+  badly on purpose (random delays, slowed CPUs) to amplify races. It runs no
+  exploration algorithm and records no schedule to replay.
+- **rr --chaos** randomises scheduling inside a record/replay debugger; it is
+  compared here directly.
+
+What pctsched adds:
+- PCT for **unmodified user-space programs**, run from the kernel scheduler with no
+  instrumentation;
+- crash, hang and deadlock oracles with symbolized stacks;
+- a recorded schedule for every failure, with seed replay into GDB;
+- an equal-time evaluation against Linux, stress-ng, rr and ThreadSanitizer,
+  including the cases where pctsched loses.
+
+Full citations are in [docs/report.md](docs/report.md#6-related-work).
+
 ## Repository layout
 
 | path | what |
@@ -215,6 +282,7 @@ scheduler. It is now fixed, with a regression test.
 |---|---|---|
 | bug hunt on open-source code | build the targets at the commits in wild.md (ASan), `python3 eval/wild.py setup`, then `sudo scripts/run_root.sh wild` | [wild.md](eval/results/wild.md) |
 | starvation-guard fix | `sudo scripts/run_root.sh stall-check` | [wild.md](eval/results/wild.md#pctsched-defects-this-hunt-exposed) |
+| ThreadSanitizer, same targets | build `build-tsan` (see `eval/tsan.py`), then `python3 eval/tsan.py run` (no root) | [tsan.md](eval/results/tsan.md) |
 | real applications vs rr | `sudo scripts/run_root.sh realapps` | [realapps.md](eval/results/realapps.md) |
 | SCTBench + corpus, 8 tools | `sudo scripts/run_root.sh phase7` | [phase7.md](eval/results/phase7.md) |
 | overhead (interleaved rounds) | `sudo scripts/run_root.sh overhead` | [overhead.md](eval/results/overhead.md) |

@@ -11,3 +11,4 @@ bench/wild/
 # Withheld until the nng maintainers triage the private report
 docs/upstream/
 eval/results/wild-data/
+build-tsan/

@@ -17,7 +17,7 @@ multi-CPU mode.
 
 On our own bug corpus, the 53-program SCTBench *concurrent-software*
 suite and five real-application bugs (where, given equal time, it found 4
-against rr --chaos's 1, and was the only tool to find a real pbzip2 crash),
+against rr --chaos's 1, and was the only tool in that equal-time comparison to crash pbzip2),
 pctsched finds ordering bugs far faster than Linux's scheduler (an order
 violation in 41% of runs versus 0 in 2000), reproduces failures from their seed
 60–100% of the time, and adds only 5–20% to a run's own time. But most SCTBench
@@ -219,7 +219,7 @@ tool given the same wall-clock budget per program (2 min; pbzip2 5 min):
 
 | tool | bugs found (of 5) | notes |
 |---|---|---|
-| pctsched PCT d=3 | **4** | the only tool to find pbzip2 (28 crashes, first after 4.6 s) |
+| pctsched PCT d=3 | **4** | the only one of these tools to crash pbzip2 (28 crashes, first after 4.6 s); under ThreadSanitizer's slowdown it crashes in every run (section 4.7) |
 | pctsched 2 CPUs | 3 | best pctsched mode on aget (1.0%) |
 | Linux default | 3 | best on aget (4.7%) |
 | Linux + stress-ng | 3 | best on qsort_mt (0.31%) |
@@ -241,6 +241,28 @@ Per program (failures / runs, or failure rate):
 | bzip2smp (no known bug) | 0 | 0 | 0 | 0 | 0 |
 | **bugs found** | 3 / 5 | 3 / 5 | 1 / 5 | **4 / 5** | 3 / 5 |
 
+
+### 4.7 ThreadSanitizer (eval/results/tsan.md)
+
+Every target was built with `-fsanitize=thread` and run 30 times natively
+(`setarch -R`; without it TSan aborts at start-up on this kernel).
+
+* **Hard bugs:** TSan gave a relevant report (a data race, lock-order inversion or
+  use-after-free, not a thread-leak warning) on 15 of the 23, in all 30 runs each.
+  That is more than any pctsched mode (3 on 1 CPU, 11 on 2 CPUs) and close to
+  stress-ng's 16.
+* **What TSan misses:** 8 bugs, which are ordering, atomicity and lifetime bugs
+  between synchronised accesses, or bugs on atomics. pctsched finds 7 of them, and
+  the two together find 22 of 23.
+* **False alarms:** TSan reported races or potential deadlocks on 10 of 27
+  bug-free programs; pctsched raised none.
+* **Real apps:** TSan reported aget, pbzip2 and qsort_mt (qsort_mt's race is not
+  confirmed to be the known bug). Its slowdown makes pbzip2 crash and StringBuffer
+  fail in every run.
+* **nng:** 0 reports in 330 runs of the unmodified test; the free and the use are
+  synchronised, so there is no race. TSan reports the use-after-free only once a
+  widened window forces it (29 of 30).
+* **Cost:** about 37× per run (rough, from this harness).
 
 ## 5. Limitations and threats to validity
 
@@ -270,9 +292,19 @@ programs. PCT [2] introduced the randomized priority scheme we adapt; PPCT/Cuzz
 chaos mode [4] randomizes scheduling in a recording debugger, and we compare
 against it directly. SCTBench [5] collected the benchmarks we use and compared
 systematic and randomized controlled schedulers on them. Fray [6] brings
-controlled concurrency testing to the JVM. pctsched differs in where control
-lives: in the kernel scheduler, with no instrumentation of the target, at the
-price of coarse, timing-dependent steps.
+controlled concurrency testing to the JVM. Two systems also build on sched_ext. SECT [7] (first posted as LACE) uses a
+sched_ext scheduler to serialise and explore interleavings of the *Linux kernel*
+inside a kernel fuzzer. scx_chaos [8] is a sched_ext scheduler that schedules badly
+on purpose (random delays, lowered CPU frequency, mutex inversion) to amplify races
+in any workload, with no exploration algorithm or replay. pctsched differs from
+both in its target and method. It applies PCT to *unmodified user-space programs*,
+with crash and hang oracles, a recorded schedule per failure and seed replay, and an
+equal-time comparison with rr, stress-ng and ThreadSanitizer. Compared with CHESS,
+PPCT and Fray, control lives in the kernel scheduler, with no instrumentation of the
+target, at the price of coarse, timing-dependent steps. ThreadSanitizer [9] is
+complementary: it reports data races without needing the bad order, but not
+ordering or object-lifetime bugs between properly synchronised accesses
+(section 4.7).
 
 ## 7. Future work
 
@@ -305,5 +337,12 @@ sudo scripts/demo.sh --pause                        # the live demo
 4. R. O'Callahan. *rr Chaos Mode*, 2016 (rr-project.org blog).
 5. P. Thomson, A. F. Donaldson, A. Betts. *Concurrency Testing Using Controlled
    Schedulers: An Empirical Study.* ACM TOPC 2016 (PPoPP 2014).
-6. A. Li et al. *Fray: An Efficient General-Purpose Concurrency Testing
-   Platform for the JVM.* OOPSLA 2025. (Author list to be checked.)
+6. A. Li, B. Kang, V. Vikram, I. Laybourn, S. Dharanikota, S. Tiwari,
+   R. Padhye. *Fray: An Efficient General-Purpose Concurrency Testing Platform for
+   the JVM.* OOPSLA 2025.
+7. J. Xu, D. Wolff, X. Y. Han, J. Li, A. Roychoudhury. *Concurrency Fuzzing of
+   the Linux Kernel with eBPF.* USENIX Security 2026 (arXiv 2504.21394, first
+   titled *Concurrency Testing in the Linux Kernel via eBPF*).
+8. J. Hillion. *scx_chaos.* Linux Plumbers Conference 2025.
+9. K. Serebryany, T. Iskhodzhanov. *ThreadSanitizer: Data Race Detection in
+   Practice.* WBIA 2009.
