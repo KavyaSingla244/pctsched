@@ -229,6 +229,19 @@ On StringBuffer pctsched fails 51% of runs at ~130 runs/s, against rr's 26% at
 ~5 runs/s. No tool found SafeStack (an instruction-level lock-free race) and
 none raised a false alarm on bzip2smp.
 
+Per program (failures / runs, or failure rate):
+
+| program (known bug) | Linux | Linux + stress-ng | rr --chaos | **pctsched** | pctsched, 2 CPUs |
+|---|---|---|---|---|---|
+| **pbzip2 0.9.4**: queue freed while a consumer still uses its mutex | 0 / 302 | 0 / 1902 | 0 / 397 | **28 / 528, first after 4.6 s** | 0 / 285 |
+| **StringBuffer** (JDK 1.4 port): atomicity violation in `append` | 0.8 % | 1.1 % | 26 % | **51 %** | 12 % |
+| **aget**: progress log races the download threads | **4.7 %** | 0.03 % | 0 / 683 | 1 / 14 137 | 1.0 % |
+| **qsort_mt**: race between sorting threads | 0.01 % | **0.31 %** | 0 / 683 | 1 / 17 400 | 0.05 % |
+| **SafeStack**: lock-free stack | 0 | 0 | 0 | 0 | 0 |
+| bzip2smp (no known bug) | 0 | 0 | 0 | 0 | 0 |
+| **bugs found** | 3 / 5 | 3 / 5 | 1 / 5 | **4 / 5** | 3 / 5 |
+
+
 ## 5. Limitations and threats to validity
 
 - **No PCT guarantee.** PCT's bound needs a step at every shared-memory access.

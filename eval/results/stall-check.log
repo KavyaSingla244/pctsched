@@ -1,0 +1,198 @@
+task=stall-check date=2026-12-26T21:26:54+05:30 kernel=7.0.0-44-generic user=kavya-singla
+sched_ext state before: disabled
+
+===== starve_burst, pre-fix d3: /home/kavya-singla/scheduler_project/build/stall-old/b/pctsched --depth 3 --runs 10 --timeout 20 -- /home/kavya-singla/scheduler_project/build/starve_burst (timeout 600s)
+[pctsched] attached: cpu=11 depth=3 preempt=0us instr-period=1000 starve=20ms slice=5000us seed=0x0bd0722882756312 runs=10 timeout=20.0s aslr=off
+starve_burst: worker finished
+[pctsched] scheduler was ejected: ERROR_STALL (watchdog): runnable task stall starve_burst[3695809] failed to run for 5.056s
+===== starve_burst, pre-fix d3: exit status 1
+===== sched_ext state after: disabled
+
+===== starve_burst, fixed --depth 2: /home/kavya-singla/scheduler_project/build/pctsched --depth 2 --runs 30 --timeout 20 -- /home/kavya-singla/scheduler_project/build/starve_burst (timeout 900s)
+[pctsched] attached: cpu=11 depth=2 preempt=0us instr-period=1000 starve=20ms slice=5000us seed=0xd931a6de713b8876 runs=30 timeout=20.0s aslr=off
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+[pctsched] calibrated k=115189 steps (quantile 1.00 of 5 runs; 0 failed without change points)
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+
+[pctsched] 30 runs in 3.8s: ok=30 crash=0 hang=0 error=0 setup-failed=0
+[pctsched] failure rate 0.00%, first failure at run -1
+[pctsched] per run: threads 4.0, switches 3984.3, events 25636.7, steps 23385.7 (timer 0.0), change points hit 0.17
+[pctsched] per run: thread-creation steps 3.0, instruction steps 3716.7 (ignored overflows 0.0), single-thread points skipped 63.8
+[pctsched] totals: starvation demotions 61 (57 for a waiter that aged), wakeup preemptions 51295, runner kept at slice end 83
+[pctsched] invariants: wrong_cpu=0 no_ctx=0 (must be 0)
+[pctsched] trace completeness: dropped=0 lost=0 (0 = every event recorded)
+[pctsched] detached: UNREG (normal unload), state now disabled
+[pctsched] PASS
+===== starve_burst, fixed --depth 2: exit status 0
+===== sched_ext state after: disabled
+
+===== starve_burst, fixed --depth 3: /home/kavya-singla/scheduler_project/build/pctsched --depth 3 --runs 30 --timeout 20 -- /home/kavya-singla/scheduler_project/build/starve_burst (timeout 900s)
+[pctsched] attached: cpu=11 depth=3 preempt=0us instr-period=1000 starve=20ms slice=5000us seed=0x9e047c51fa184691 runs=30 timeout=20.0s aslr=off
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+[pctsched] calibrated k=3264813 steps (quantile 1.00 of 5 runs; 0 failed without change points)
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+
+[pctsched] 30 runs in 6.6s: ok=30 crash=0 hang=0 error=0 setup-failed=0
+[pctsched] failure rate 0.00%, first failure at run -1
+[pctsched] per run: threads 4.0, switches 11517.9, events 73877.2, steps 43629.1 (timer 0.0), change points hit 0.00
+[pctsched] per run: thread-creation steps 3.0, instruction steps 6245.6 (ignored overflows 0.1), single-thread points skipped 57.2
+[pctsched] totals: starvation demotions 60 (58 for a waiter that aged), wakeup preemptions 142183, runner kept at slice end 68
+[pctsched] invariants: wrong_cpu=0 no_ctx=0 (must be 0)
+[pctsched] trace completeness: dropped=0 lost=0 (0 = every event recorded)
+[pctsched] detached: UNREG (normal unload), state now disabled
+[pctsched] PASS
+===== starve_burst, fixed --depth 3: exit status 0
+===== sched_ext state after: disabled
+
+===== starve_burst, fixed --depth 3 --cpus 2: /home/kavya-singla/scheduler_project/build/pctsched --depth 3 --cpus 2 --runs 30 --timeout 20 -- /home/kavya-singla/scheduler_project/build/starve_burst (timeout 900s)
+[pctsched] attached: cpu=10,11 depth=3 preempt=0us instr-period=1000 starve=20ms slice=5000us seed=0x2f690ed121a5c2db runs=30 timeout=20.0s aslr=off
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+[pctsched] calibrated k=35630 steps (quantile 1.00 of 5 runs; 0 failed without change points)
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+starve_burst: worker finished
+
+[pctsched] 30 runs in 2.4s: ok=30 crash=0 hang=0 error=0 setup-failed=0
+[pctsched] failure rate 0.00%, first failure at run -1
+[pctsched] per run: threads 4.0, switches 4075.1, events 30065.7, steps 30740.0 (timer 0.0), change points hit 1.87
+[pctsched] per run: thread-creation steps 3.0, instruction steps 15008.5 (ignored overflows 0.4), single-thread points skipped 135.5
+[pctsched] totals: starvation demotions 22 (5 for a waiter that aged), wakeup preemptions 61458, runner kept at slice end 524
+[pctsched] per run: 3326.8 of 4456.3 thread starts overlapped another target CPU
+[pctsched] invariants: wrong_cpu=0 no_ctx=0 (must be 0)
+[pctsched] trace completeness: dropped=0 lost=0 (0 = every event recorded)
+[pctsched] detached: UNREG (normal unload), state now disabled
+[pctsched] PASS
+===== starve_burst, fixed --depth 3 --cpus 2: exit status 0
+===== sched_ext state after: disabled
+
+===== wild stalled cells, fixed: systemd-inhibit --what=sleep:idle:handle-lid-switch --who=run_root.sh --why=evaluation-run python3 /home/kavya-singla/scheduler_project/eval/wild.py run --only tp-heavy,tp-thrdtest,nng-aio (timeout 1800s)
+cell pct-d2   tp-heavy                 runs=    10 fail=    0 buckets=0 wall=112.5s 
+cell pct-d2   tp-thrdtest              runs=   645 fail=    0 buckets=0 wall=61.1s 
+cell pct-d2   nng-aio                  runs=    13 fail=    0 buckets=0 wall=51.6s 
+cell pct-d3   tp-heavy                 runs=    10 fail=    0 buckets=0 wall=109.3s 
+cell pct-d3   tp-thrdtest              runs=   631 fail=    0 buckets=0 wall=60.4s 
+cell pct-d3   nng-aio                  runs=    13 fail=    0 buckets=0 wall=51.9s 
+cell pct-2cpu tp-heavy                 runs=    13 fail=    0 buckets=0 wall=93.0s 
+cell pct-2cpu tp-thrdtest              runs=   662 fail=    0 buckets=0 wall=60.5s 
+cell pct-2cpu nng-aio                  runs=    13 fail=    0 buckets=0 wall=50.0s 
+===== wild stalled cells, fixed: exit status 0
+===== sched_ext state after: disabled
+
+recent sched_ext kernel messages:
+[15062.680285] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[15080.254131] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[15080.728484] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[15113.846324] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[15114.316885] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[15132.157520] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[15132.643971] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[15191.599885] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[15191.788496] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[15225.173119] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[15225.345801] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[15226.565951] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[15227.037234] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[15264.169212] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[15264.666032] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[15285.665432] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[15286.121791] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[15318.269859] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)
+[15318.745122] sched_ext: BPF scheduler "pctsched" enabled (partial)
+[15335.645777] sched_ext: BPF scheduler "pctsched" disabled (unregistered from user space)

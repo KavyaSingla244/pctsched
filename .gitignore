@@ -6,3 +6,8 @@ bpf/vmlinux.h
 demo/out/
 __pycache__/
 bench/wild/
+.nuts_ports
+
+# Withheld until the nng maintainers triage the private report
+docs/upstream/
+eval/results/wild-data/
