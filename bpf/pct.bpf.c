@@ -25,7 +25,11 @@
  *    depth-1-i (below every initial priority) and is preempted.
  *  - Starvation guard: a thread that has run for starve_ns while others wait
  *    is demoted to the lowest priority, so busy-wait loops cannot livelock
- *    the CPU (and the sched_ext watchdog never fires).
+ *    the CPU. Short bursts escape that test (threads that keep handing the
+ *    CPU to each other, each blocking before starve_ns), so the guard also
+ *    demotes whoever runs while any queued thread has *waited* starve_ns.
+ *    Either way the sched_ext watchdog (runnable but not run for 5 s) never
+ *    fires.
  *
  * Deviation from textbook PCT: steps are syscalls and timer ticks, not
  * individual instructions, and the timer is wall-clock based, so the
@@ -69,6 +73,7 @@ struct pct_stats stats;	/* zero-initialised, so it lands in .bss */
 struct task_ctx {
 	s64 ltid;		/* -1 unless the task is a live target thread */
 	u64 run_start_ns;
+	u64 wait_since_ns;	/* queued since then without running; 0 = not waiting */
 };
 
 struct {
@@ -314,6 +319,8 @@ void BPF_STRUCT_OPS(pct_enqueue, struct task_struct *p, u64 enq_flags)
 	u32 i;
 
 	__sync_fetch_and_add(&stats.nr_enqueued, 1);
+	if (tctx && !tctx->wait_since_ns)
+		tctx->wait_since_ns = bpf_ktime_get_ns();
 
 	if (cfg.depth == 0) {
 		/* FIFO: order of enqueueing. */
@@ -426,6 +433,7 @@ void BPF_STRUCT_OPS(pct_running, struct task_struct *p)
 	if (!tctx)
 		return;
 	tctx->run_start_ns = bpf_ktime_get_ns();
+	tctx->wait_since_ns = 0;
 	emit(PCT_EV_RUNNING, tctx->ltid, p->pid, 0, 0);
 	if (slot < 0 || slot >= PCT_MAX_CPUS)
 		return;
@@ -482,32 +490,72 @@ void BPF_STRUCT_OPS(pct_quiescent, struct task_struct *p, u64 deq_flags)
 {
 	struct task_ctx *tctx = lookup_ctx(p);
 
-	if (tctx)
+	if (tctx) {
+		tctx->wait_since_ns = 0;
 		emit(PCT_EV_BLOCK, tctx->ltid, p->pid, deq_flags, 0);
+	}
+}
+
+/* True if some thread in the shared DSQ has waited at least starve_ns. */
+static bool queued_thread_aged(u64 now)
+{
+	struct bpf_iter_scx_dsq it;
+	struct task_struct *q;
+	struct task_ctx *qctx;
+	bool aged = false;
+	u32 n = 0;
+
+	if (bpf_iter_scx_dsq_new(&it, PCT_DSQ, 0) == 0) {
+		while ((q = bpf_iter_scx_dsq_next(&it))) {
+			if (++n > PCT_MAX_THREADS)
+				break;
+			qctx = bpf_task_storage_get(&task_ctxs, q, 0, 0);
+			if (qctx && qctx->wait_since_ns &&
+			    now - qctx->wait_since_ns >= cfg.starve_ns) {
+				aged = true;
+				break;
+			}
+		}
+	}
+	bpf_iter_scx_dsq_destroy(&it);
+	return aged;
 }
 
 /*
- * Starvation guard. Strict priorities on one CPU livelock if a high-priority
- * thread busy-waits for a lower one. Once a thread has held the CPU for
- * starve_ns while others are queued, drop it to the lowest priority (threads
- * already there round-robin) and end its slice.
+ * Starvation guard. Strict priorities livelock if a high-priority thread
+ * busy-waits for a lower one, and starve a low-priority thread forever if
+ * higher ones keep taking turns in short bursts. Drop the runner to the
+ * lowest priority (threads already there round-robin) and end its slice
+ * when it has held the CPU for starve_ns while others are queued (a hog), or
+ * when any queued thread has waited starve_ns (aging). Under aging every
+ * thread that outranks the waiter is demoted at its next tick, so the
+ * waiter runs within roughly starve_ns plus one tick per such thread.
  */
 void BPF_STRUCT_OPS(pct_tick, struct task_struct *p)
 {
 	struct task_ctx *tctx;
+	bool hog, aged = false;
+	u64 now;
 
 	if (cfg.depth == 0 || !cfg.starve_ns)
 		return;
 	tctx = lookup_ctx(p);
-	if (!tctx || !tctx->run_start_ns)
-		return;
-	if (bpf_ktime_get_ns() - tctx->run_start_ns < cfg.starve_ns)
+	if (!tctx || tctx->ltid < 0)
 		return;
 	if (scx_bpf_dsq_nr_queued(PCT_DSQ) <= 0)
 		return;
+	now = bpf_ktime_get_ns();
+	hog = tctx->run_start_ns && now - tctx->run_start_ns >= cfg.starve_ns;
+	if (!hog) {
+		aged = queued_thread_aged(now);
+		if (!aged)
+			return;
+	}
 	if (prio_of(tctx->ltid) != PCT_PRIO_STARVED) {
 		set_prio(tctx->ltid, PCT_PRIO_STARVED, PCT_PRIO_R_STARVED, stats.nr_steps);
 		__sync_fetch_and_add(&stats.nr_starved, 1);
+		if (aged)
+			__sync_fetch_and_add(&stats.nr_aged, 1);
 	}
 	scx_bpf_task_set_slice(p, 0);
 }

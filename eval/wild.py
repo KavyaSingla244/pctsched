@@ -130,11 +130,14 @@ def cell(name, mode, budget, timeout, seed):
 def cmd_run(args):
     names = args.only or list(TARGETS)
     for mode in args.modes:
-        for i, name in enumerate(names):
+        for name in names:
             if args.resume and (OUT / name / mode / "result.json").exists():
                 continue
             _, budget, timeout = TARGETS[name]
-            cell(name, mode, budget * args.budget_scale, timeout, 1000 * (i + 1))
+            # Seed by position in TARGETS, so --only reruns a cell with the seeds
+            # the full hunt used.
+            cell(name, mode, budget * args.budget_scale, timeout,
+                 1000 * (list(TARGETS).index(name) + 1))
 
 
 def cmd_report(_args):

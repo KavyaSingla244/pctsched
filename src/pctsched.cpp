@@ -771,6 +771,7 @@ int main(int argc, char **argv) {
     unsigned early_hangs = 0;
     long first_failure = -1;
     uint64_t tot_switches = 0, tot_threads = 0, tot_events = 0, tot_steps = 0, tot_hits = 0;
+    uint64_t tot_aged = 0;
     uint64_t tot_starved = 0, tot_wakeup_preempts = 0, tot_timer_steps = 0;
     uint64_t tot_kept_prev = 0, tot_serial = 0, tot_create_steps = 0;
     uint64_t tot_instr_steps = 0, tot_instr_ignored = 0, tot_parallel = 0, tot_runs = 0;
@@ -804,6 +805,7 @@ int main(int argc, char **argv) {
         tot_timer_steps += st.nr_timer_steps;
         tot_hits += st.nr_change_points_hit;
         tot_starved += st.nr_starved;
+        tot_aged += st.nr_aged;
         tot_wakeup_preempts += st.nr_wakeup_preempts;
         tot_kept_prev += st.nr_kept_prev;
         tot_parallel += st.nr_parallel;
@@ -972,9 +974,10 @@ int main(int argc, char **argv) {
                "(ignored overflows %.1f), single-thread points skipped %.1f\n",
                double(tot_create_steps) / done, double(tot_instr_steps) / done,
                double(tot_instr_ignored) / done, double(tot_serial) / done);
-        printf("[pctsched] totals: starvation demotions %" PRIu64 ", wakeup preemptions %" PRIu64
+        printf("[pctsched] totals: starvation demotions %" PRIu64 " (%" PRIu64
+               " for a waiter that aged), wakeup preemptions %" PRIu64
                ", runner kept at slice end %" PRIu64 "\n",
-               tot_starved, tot_wakeup_preempts, tot_kept_prev);
+               tot_starved, tot_aged, tot_wakeup_preempts, tot_kept_prev);
         if (o.cpus.size() > 1)
             printf("[pctsched] per run: %.1f of %.1f thread starts overlapped another target CPU\n",
                    double(tot_parallel) / done, double(tot_runs) / done);

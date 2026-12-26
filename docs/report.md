@@ -77,8 +77,12 @@ explains why it does not hold here.
   counter whose overflow runs a BPF program that can kick the CPU. Steps are
   counted only while two or more target threads exist. k is calibrated from a few
   runs.
-- **Starvation guard.** A thread that keeps the CPU 20 ms while others wait is
-  demoted, so spin-waiting programs terminate.
+- **Starvation guard.** Demotes the runner to the lowest priority when it has kept
+  the CPU 20 ms while others wait (a spin-waiting hog), or when any queued thread has
+  waited 20 ms (aging; a tick-time walk of the DSQ). Aging covers threads that take
+  turns in short bursts and would otherwise starve a low-priority thread until the
+  sched_ext watchdog ejects the scheduler. The bug hunt hit that case three times
+  (`eval/results/wild.md`).
 - **Flight recorder.** CREATE / RUNNING / STOPPING / WAKEUP / BLOCK / futex /
   priority events with a global sequence number; lost-event detection per run.
   Traces are versioned binary files; `pcttrace` prints the schedule and exports

@@ -359,8 +359,27 @@ run() {  # run <label> <timeout-seconds> <command...>
         fi
         chown -R "$SUDO_USER": "$LOGDIR/wild" "$LOGDIR/wild-check" 2>/dev/null
         ;;
+    stall-check)
+        # Starvation-guard fix (wait-time aging), ~25 min. 1) tests/starve_burst
+        # under the pre-fix build (build/stall-old, from the last commit) and
+        # under the fixed build; 2) the three hunt cells that the sched_ext
+        # watchdog ejected, rerun with the hunt's seeds (old logs kept aside).
+        SB="$ROOT/build/starve_burst"
+        run "starve_burst, pre-fix d3" 600 "$ROOT/build/stall-old/b/pctsched" \
+            --depth 3 --runs 10 --timeout 20 -- "$SB"
+        for m in "--depth 2" "--depth 3" "--depth 3 --cpus 2"; do
+            run "starve_burst, fixed $m" 900 "$ROOT/build/pctsched" $m --runs 30 --timeout 20 -- "$SB"
+        done
+        rm -rf "$LOGDIR/wild-stalled-before"; mkdir -p "$LOGDIR/wild-stalled-before"
+        for t in tp-heavy tp-thrdtest nng-aio; do
+            [ -d "$LOGDIR/wild/$t" ] && mv "$LOGDIR/wild/$t" "$LOGDIR/wild-stalled-before/$t"
+        done
+        run "wild stalled cells, fixed" 1800 $NOSLEEP python3 "$ROOT/eval/wild.py" run \
+            --only tp-heavy,tp-thrdtest,nng-aio
+        chown -R "$SUDO_USER": "$LOGDIR/wild" "$LOGDIR/wild-stalled-before" 2>/dev/null
+        ;;
     *)
-        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume, overhead, demo, realapps, realapps-resume, wild, wild-resume)"
+        echo "unknown task '$TASK' (known: smoke, phase1, phase2, phase3, spike, spike2, window, phase4, phase5, phase6, phase7, phase7-resume, overhead, demo, realapps, realapps-resume, wild, wild-resume, stall-check)"
         exit 2
         ;;
     esac

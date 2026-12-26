@@ -165,6 +165,7 @@ struct pct_stats {
 	s64 cur_ltid1[PCT_MAX_CPUS];
 	s64 last_ltid1[PCT_MAX_CPUS];
 	u64 nr_parallel;	/* ops.running() while another target CPU also ran a target thread */
+	u64 nr_aged;		/* runner demoted because a queued thread waited starve_ns */
 	struct scx_exit_record exit;
 };
 
