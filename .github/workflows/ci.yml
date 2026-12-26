@@ -1,0 +1,23 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  # GitHub's runners have no sched_ext kernel, so the BPF scheduler cannot be
+  # loaded here. This job builds everything that does not need it (trace
+  # format, pcttrace, symbolizer, hang inspection, launcher, all benchmarks)
+  # and runs the test suite.
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ binutils python3
+      - name: Configure
+        run: cmake -S . -B build -DPCT_BUILD_BPF=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
