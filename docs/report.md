@@ -73,8 +73,11 @@ explains why it does not hold here.
   means the same thing across runs.
 - **PCT steps.** A step is any point where a change point may fire: a syscall
   entry, a thread creation (for the creating thread), and, after the PMU spike
-  (section 4), every P = 1000 user instructions retired, counted by a hardware
-  counter whose overflow runs a BPF program that can kick the CPU. Steps are
+  (section 4), every P = 1000 user-mode instructions retired on a target CPU. One
+  hardware counter per target CPU (the default; `--instr-scope thread` gives each
+  thread its own, which found less at 10 µs, see phase5.md) runs a BPF program on
+  overflow. The program ignores overflows while a non-target task is running, and
+  otherwise takes a step and can kick the CPU. Steps are
   counted only while two or more target threads exist. k is calibrated from a few
   runs.
 - **Starvation guard.** Demotes the runner to the lowest priority when it has kept

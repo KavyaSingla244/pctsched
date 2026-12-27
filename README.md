@@ -107,9 +107,11 @@ flowchart LR
    PCT guarantees that a bug of depth d is found with probability at least
    1/(n·k^(d−1)) per run (n threads, k steps), *assuming the scheduler can switch
    between any two conflicting accesses*. Here it cannot always: steps are syscalls, thread
-   creation, and overflows of a per-thread hardware **instruction counter**
-   (every 1000 user instructions), because sched_ext cannot preempt at
-   arbitrary instructions. **With `--cpus 2` the guarantee does not hold at all.**
+   creation, and overflows of a hardware **instruction counter** on each target CPU
+   (every 1000 user-mode instructions; overflows while some other program runs on
+   that CPU are ignored). A per-thread counter (`--instr-scope thread`) is an
+   option, but found fewer bugs at 10 µs windows. Steps are this coarse because
+   sched_ext cannot preempt at arbitrary instructions. **With `--cpus 2` the guarantee does not hold at all.**
    PCT's proof assumes one thread runs at a time, and on two CPUs the two
    highest-priority threads run truly in parallel. That makes runs nondeterministic
    and replay best-effort. The 2-CPU mode deliberately trades the bound for the
